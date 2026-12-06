@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.rbac import Permission, has_permission
 from app.models.domain import (
     ActivityEvent,
+    Detection,
     Inspection,
     Notification,
     PrioritySnapshot,
@@ -21,6 +22,7 @@ from app.models.domain import (
     RepairTask,
     Road,
     User,
+    VerificationDecision,
 )
 from app.schemas.analytics import ActivityEventOut, AnalyticsSummaryOut, NotificationOut
 from app.services.state_machine import is_inspection_overdue
@@ -42,11 +44,15 @@ def get_analytics_summary(
     }
     repairs = db.query(RepairTask).filter(RepairTask.org_id == org_id).all()
     flags = db.query(RecurrenceFlag).filter(RecurrenceFlag.org_id == org_id).all()
+    decisions = db.query(VerificationDecision).filter(VerificationDecision.org_id == org_id).all()
+    detections = db.query(Detection).filter(Detection.org_id == org_id).all()
 
     status_counts = Counter(i.status for i in inspections)
     band_counts = Counter(
         snapshots[i.id].band if i.id in snapshots else "Low" for i in inspections
     )
+    outcome_counts = Counter(d.outcome for d in decisions)
+    det_review_counts = Counter(d.review_status for d in detections)
 
     overdue_count = sum(1 for t in repairs if is_inspection_overdue(t.status, t.due_date))
     pending_repairs = sum(
@@ -61,6 +67,8 @@ def get_analytics_summary(
         total_inspections=len(inspections),
         by_status=dict(status_counts),
         by_priority_band=dict(band_counts),
+        by_verification_outcome=dict(outcome_counts),
+        by_detection_review_status=dict(det_review_counts),
         high_or_critical_count=band_counts.get("High", 0) + band_counts.get("Critical", 0),
         pending_repairs_count=pending_repairs,
         overdue_repairs_count=overdue_count,

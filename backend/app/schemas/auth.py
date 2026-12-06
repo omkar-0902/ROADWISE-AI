@@ -70,6 +70,7 @@ class InvitationOut(BaseModel):
     name: str
     role: Role
     token: str
+    invite_url: str = ""
     created_by: str
     created_at: datetime
     accepted_at: Optional[datetime] = None

@@ -33,6 +33,12 @@ def _serialize_crew(crew: Crew) -> CrewOut:
     )
 
 
+def _serialize_invitation(invite: Invitation) -> InvitationOut:
+    out = InvitationOut.model_validate(invite)
+    out.invite_url = f"/accept-invite?token={invite.token}"
+    return out
+
+
 @router.get("/users", response_model=list[UserOut])
 def list_users(
     current_user: User = Depends(require_permission(Permission.TEAM_VIEW)),
@@ -51,12 +57,13 @@ def list_invitations(
     current_user: User = Depends(require_permission(Permission.TEAM_VIEW)),
     db: Session = Depends(get_db),
 ):
-    return (
+    invites = (
         db.query(Invitation)
         .filter(Invitation.org_id == current_user.org_id)
         .order_by(Invitation.created_at.desc())
         .all()
     )
+    return [_serialize_invitation(inv) for inv in invites]
 
 
 @router.post("/invitations", response_model=InvitationOut, status_code=status.HTTP_201_CREATED)
@@ -101,7 +108,7 @@ def invite_member(
     )
     db.commit()
     db.refresh(invite)
-    return invite
+    return _serialize_invitation(invite)
 
 
 @router.patch("/users/{user_id}/role", response_model=UserOut)
@@ -214,6 +221,7 @@ def create_crew(
 
 
 @router.put("/crews/{crew_id}", response_model=CrewOut)
+@router.patch("/crews/{crew_id}", response_model=CrewOut)
 def update_crew(
     crew_id: str,
     payload: CrewUpsertRequest,

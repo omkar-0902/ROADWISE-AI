@@ -5,8 +5,60 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.rbac import Role
-from app.models.domain import Inspection, RecurrenceFlag, RepairTask, User
+from app.models.domain import (
+    Inspection,
+    RecurrenceFlag,
+    RepairEvidence,
+    RepairTask,
+    Road,
+    User,
+)
+from app.schemas.repairs import RecurrenceFlagOut
 from app.services.audit import create_notification, log_activity
+from app.services.signed_urls import sign_image_urls
+
+
+def enrich_recurrence_flag(db: Session, flag: RecurrenceFlag) -> RecurrenceFlagOut:
+    """Enrich a RecurrenceFlag with linked prior inspection, repair status, and signed after-evidence."""
+    out = RecurrenceFlagOut.model_validate(flag)
+    new_insp = (
+        db.query(Inspection)
+        .filter(Inspection.org_id == flag.org_id, Inspection.id == flag.new_inspection_id)
+        .first()
+    )
+    prior_insp = (
+        db.query(Inspection)
+        .filter(Inspection.org_id == flag.org_id, Inspection.id == flag.prior_inspection_id)
+        .first()
+    )
+    prior_task = (
+        db.query(RepairTask)
+        .filter(RepairTask.org_id == flag.org_id, RepairTask.id == flag.prior_repair_task_id)
+        .first()
+    )
+    prior_evidence = (
+        db.query(RepairEvidence)
+        .filter(
+            RepairEvidence.org_id == flag.org_id,
+            RepairEvidence.repair_task_id == flag.prior_repair_task_id,
+        )
+        .first()
+    )
+    road = db.query(Road).filter(Road.org_id == flag.org_id, Road.id == flag.road_id).first()
+
+    out.new_inspection_code = new_insp.code if new_insp else None
+    out.prior_inspection_code = prior_insp.code if prior_insp else None
+    out.prior_inspection_date = prior_insp.inspection_date if prior_insp else None
+    out.prior_repair_status = prior_task.status if prior_task else None
+    out.prior_repair_due_date = prior_task.due_date if prior_task else None
+    out.prior_after_image_urls = (
+        sign_image_urls(list(prior_evidence.after_image_urls or []), flag.org_id)
+        if prior_evidence
+        else []
+    )
+    out.road_code = road.code if road else None
+    out.road_name = road.name if road else None
+    return out
 
 
 EARTH_RADIUS_METERS = 6_371_000.0

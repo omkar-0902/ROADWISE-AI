@@ -752,6 +752,61 @@
       }
     },
     "/api/v1/team/crews/{crew_id}": {
+      "patch": {
+        "tags": [
+          "team"
+        ],
+        "summary": "Update Crew",
+        "operationId": "update_crew_api_v1_team_crews__crew_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "crew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Crew Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrewUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "team"
@@ -1404,6 +1459,38 @@
             }
           },
           {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "code",
+                "inspection_date",
+                "priority_score",
+                "status",
+                "severity",
+                "submitted_at"
+              ],
+              "type": "string",
+              "default": "submitted_at",
+              "title": "Sort By"
+            }
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "desc",
+              "title": "Sort Dir"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -1478,6 +1565,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InspectionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inspections/{inspection_id}/activity": {
+      "get": {
+        "tags": [
+          "inspections"
+        ],
+        "summary": "List Inspection Activity",
+        "operationId": "list_inspection_activity_api_v1_inspections__inspection_id__activity_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "inspection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Inspection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEventOut"
+                  },
+                  "title": "Response List Inspection Activity Api V1 Inspections  Inspection Id  Activity Get"
                 }
               }
             }
@@ -1887,6 +2025,37 @@
                   },
                   "type": "array",
                   "title": "Response List Repairs Api V1 Repairs Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/repairs/workspace": {
+      "get": {
+        "tags": [
+          "repairs"
+        ],
+        "summary": "List Repairs Workspace",
+        "description": "Return enriched repair-board inspections (assignable Under Review/Reopened items for managers,\nplus assigned/in-progress/awaiting-verification/verified/rework items scoped by crew for crews).",
+        "operationId": "list_repairs_workspace_api_v1_repairs_workspace_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InspectionDetailOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Repairs Workspace Api V1 Repairs Workspace Get"
                 }
               }
             }
@@ -2878,6 +3047,20 @@
             "type": "object",
             "title": "By Priority Band"
           },
+          "by_verification_outcome": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Verification Outcome"
+          },
+          "by_detection_review_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Detection Review Status"
+          },
           "high_or_critical_count": {
             "type": "integer",
             "title": "High Or Critical Count"
@@ -2917,6 +3100,8 @@
           "total_inspections",
           "by_status",
           "by_priority_band",
+          "by_verification_outcome",
+          "by_detection_review_status",
           "high_or_critical_count",
           "pending_repairs_count",
           "overdue_repairs_count",
@@ -3061,6 +3246,24 @@
           "is_sample"
         ],
         "title": "CrewOut"
+      },
+      "CrewSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CrewSummaryOut"
       },
       "CrewUpsertRequest": {
         "properties": {
@@ -3727,6 +3930,9 @@
           "road": {
             "$ref": "#/components/schemas/RoadOut"
           },
+          "submitter": {
+            "$ref": "#/components/schemas/SubmitterSummaryOut"
+          },
           "is_repair_eligible": {
             "type": "boolean",
             "title": "Is Repair Eligible"
@@ -3768,6 +3974,16 @@
               }
             ]
           },
+          "crew": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrewSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "evidence": {
             "anyOf": [
               {
@@ -3785,6 +4001,13 @@
             "type": "array",
             "title": "Verification Decisions"
           },
+          "recurrence_flags": {
+            "items": {
+              "$ref": "#/components/schemas/RecurrenceFlagOut"
+            },
+            "type": "array",
+            "title": "Recurrence Flags"
+          },
           "is_overdue": {
             "type": "boolean",
             "title": "Is Overdue",
@@ -3800,6 +4023,7 @@
         "required": [
           "inspection",
           "road",
+          "submitter",
           "is_repair_eligible"
         ],
         "title": "InspectionDetailOut"
@@ -4150,6 +4374,11 @@
           "token": {
             "type": "string",
             "title": "Token"
+          },
+          "invite_url": {
+            "type": "string",
+            "title": "Invite Url",
+            "default": ""
           },
           "created_by": {
             "type": "string",
@@ -5368,6 +5597,29 @@
           "verification_officer"
         ],
         "title": "Role"
+      },
+      "SubmitterSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "SubmitterSummaryOut"
       },
       "TokenResponse": {
         "properties": {

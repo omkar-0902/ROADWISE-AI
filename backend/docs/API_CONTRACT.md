@@ -173,6 +173,7 @@ Authorization: Bearer <access_token>
   "name": "Rohan Kulkarni",
   "role": "field_inspector",
   "token": "<invite-token>",
+  "invite_url": "/accept-invite?token=<invite-token>",
   "created_by": "usr-uuid",
   "created_at": "2026-12-06T18:05:00Z",
   "accepted_at": null,
@@ -206,7 +207,7 @@ Authorization: Bearer <access_token>
 ]
 ```
 
-### `POST /api/v1/team/crews` / `PUT /api/v1/team/crews/{crew_id}`
+### `POST /api/v1/team/crews` / `PUT /api/v1/team/crews/{crew_id}` / `PATCH /api/v1/team/crews/{crew_id}`
 - **Allowed roles:** `owner`, `admin`, `operations_manager`
 - **Request:** `{"name": "Alpha Patch Crew", "member_ids": ["usr-crew-uuid"]}` (members must be `maintenance_crew` in the same `org_id`)
 - **Response (`201` / `200`):** `CrewOut`.
@@ -288,7 +289,7 @@ Authorization: Bearer <access_token>
 
 ### `GET /api/v1/inspections`
 - **Allowed roles:** All 6 roles (role-scoped within `org_id`)
-- **Query Params:** `status`, `priority` (`Critical`/`High`/`Medium`/`Low`), `severity` (`low`/`medium`/`high` or `Low`/`Moderate`/`High`), `road_id`, `responsibility` (`client_owned`/`contract`/`external`), `overdue_only` (`bool`), `search` (`string`), `page` (`>=1`), `page_size` (`1..100`)
+- **Query Params:** `status`, `priority` (`Critical`/`High`/`Medium`/`Low`), `severity` (`low`/`medium`/`high` or `Low`/`Moderate`/`High`), `road_id`, `responsibility` (`client_owned`/`contract`/`external`), `overdue_only` (`bool`), `search` (`string`), `sort_by` (`code` | `inspection_date` | `priority_score` | `status` | `severity` | `submitted_at`, default `submitted_at`), `sort_dir` (`asc` | `desc`, default `desc`), `page` (`>=1`), `page_size` (`1..100`)
 - **Response (`200`):**
 ```json
 {
@@ -298,6 +299,10 @@ Authorization: Bearer <access_token>
   "page_size": 20
 }
 ```
+
+### `GET /api/v1/inspections/{inspection_id}/activity`
+- **Allowed roles:** All 6 roles (same visibility check as `GET /api/v1/inspections/{inspection_id}`)
+- **Response (`200`):** `ActivityEventOut[]` for that inspection within `org_id`.
 
 ### `GET /api/v1/inspections/map`
 - **Allowed roles:** All 6 roles (role-scoped within `org_id`)
@@ -327,7 +332,7 @@ Authorization: Bearer <access_token>
 
 ### `GET /api/v1/inspections/{inspection_id}`
 - **Allowed roles:** All 6 roles (role-scoped within `org_id`)
-- **Response (`200`):** Full `InspectionDetailOut` containing `inspection`, `road`, `is_repair_eligible`, `priority`, `latest_run` (including `annotated_image_url` and `no_detection_message` when `completed_empty`), `detections`, `repair_task`, `evidence`, `verification_decisions`, `is_overdue`, and `ai_disclaimer`.
+- **Response (`200`):** Full `InspectionDetailOut` containing `inspection`, `road`, `submitter` (`{id, name, role}`), `is_repair_eligible`, `priority`, `latest_run` (including `annotated_image_url` and `no_detection_message` when `completed_empty`), `detections`, `repair_task`, `crew` (`{id, name}` or `null`), `evidence`, `verification_decisions`, `recurrence_flags` (enriched with prior repair history), `is_overdue`, and `ai_disclaimer`.
 
 ### `POST /api/v1/inspections`
 - **Allowed roles:** `owner`, `admin`, `operations_manager`, `field_inspector`
@@ -383,9 +388,13 @@ Authorization: Bearer <access_token>
 
 ## 8. Repairs, Verification & Recurrence
 
-### `GET /api/v1/repairs` / `GET /api/v1/repairs/{repair_task_id}` / `GET /api/v1/repairs/{repair_task_id}/evidence`
+### `GET /api/v1/repairs` / `GET /api/v1/repairs/workspace` / `GET /api/v1/repairs/{repair_task_id}` / `GET /api/v1/repairs/{repair_task_id}/evidence`
 - **Allowed roles:** `owner`, `admin`, `operations_manager`, `verification_officer` (all in org); `maintenance_crew` (assigned crews only)
-- **Response (`200`):** `RepairTaskOut[]` / `RepairTaskOut` / `RepairEvidenceOut`.
+- **Response (`200`):**
+  - `GET /api/v1/repairs`: `RepairTaskOut[]`
+  - `GET /api/v1/repairs/workspace`: `InspectionDetailOut[]` (assignable `Under Review`/`Reopened` items + active/completed repairs for managers; crew-assigned items for `maintenance_crew`)
+  - `GET /api/v1/repairs/{repair_task_id}`: `RepairTaskOut`
+  - `GET /api/v1/repairs/{repair_task_id}/evidence`: `RepairEvidenceOut`
 
 ### `POST /api/v1/inspections/{inspection_id}/assign-repair`
 - **Allowed roles:** `owner`, `admin`, `operations_manager`
@@ -445,6 +454,8 @@ Authorization: Bearer <access_token>
   "total_inspections": 12,
   "by_status": {"New": 2, "Under Review": 3, "Verified": 4},
   "by_priority_band": {"Critical": 2, "High": 4, "Medium": 4, "Low": 2},
+  "by_verification_outcome": {"Verified": 4, "Needs Rework": 1},
+  "by_detection_review_status": {"confirmed": 5, "pending": 2, "rejected": 1},
   "high_or_critical_count": 6,
   "pending_repairs_count": 3,
   "overdue_repairs_count": 1,

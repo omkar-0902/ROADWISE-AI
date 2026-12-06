@@ -4,11 +4,27 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.repairs import (
+    RecurrenceFlagOut,
     RepairEvidenceOut,
     RepairTaskOut,
     VerificationDecisionOut,
 )
 from app.schemas.roads import RoadOut
+
+
+class SubmitterSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    role: str
+
+
+class CrewSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
 
 
 SeverityType = Literal["Low", "Moderate", "High"]
@@ -178,13 +194,16 @@ class InspectionOut(BaseModel):
 class InspectionDetailOut(BaseModel):
     inspection: InspectionOut
     road: RoadOut
+    submitter: SubmitterSummaryOut
     is_repair_eligible: bool
     priority: Optional[PrioritySnapshotOut] = None
     latest_run: Optional[DetectionRunOut] = None
     detections: list[DetectionOut] = Field(default_factory=list)
     repair_task: Optional[RepairTaskOut] = None
+    crew: Optional[CrewSummaryOut] = None
     evidence: Optional[RepairEvidenceOut] = None
     verification_decisions: list[VerificationDecisionOut] = Field(default_factory=list)
+    recurrence_flags: list[RecurrenceFlagOut] = Field(default_factory=list)
     is_overdue: bool = False
     ai_disclaimer: str = "AI results are suggestions only; human confirmation is required."
 

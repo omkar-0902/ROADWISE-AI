@@ -68,6 +68,58 @@ def list_repairs(
     return [_serialize_repair(t) for t in tasks]
 
 
+@router.get("/repairs/workspace", response_model=list[InspectionDetailOut])
+def list_repairs_workspace(
+    current_user: User = Depends(require_permission(Permission.REPAIR_VIEW_ALL, Permission.REPAIR_VIEW_ASSIGNED)),
+    db: Session = Depends(get_db),
+):
+    """
+    Return enriched repair-board inspections (assignable Under Review/Reopened items for managers,
+    plus assigned/in-progress/awaiting-verification/verified/rework items scoped by crew for crews).
+    """
+    if has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
+        inspections = (
+            db.query(Inspection)
+            .filter(
+                Inspection.org_id == current_user.org_id,
+                Inspection.status.in_(
+                    (
+                        "Under Review",
+                        "Reopened",
+                        "Assigned",
+                        "In Progress",
+                        "Awaiting Verification",
+                        "Verified",
+                        "Needs Rework",
+                    )
+                ),
+            )
+            .order_by(Inspection.submitted_at.desc())
+            .all()
+        )
+        return [build_inspection_detail(db, insp) for insp in inspections]
+
+    crew_ids = _user_crew_ids(db, current_user)
+    if not crew_ids:
+        return []
+    tasks = (
+        db.query(RepairTask)
+        .filter(RepairTask.org_id == current_user.org_id, RepairTask.crew_id.in_(crew_ids))
+        .order_by(RepairTask.assignment_date.desc())
+        .all()
+    )
+    insp_ids = [t.inspection_id for t in tasks]
+    if not insp_ids:
+        return []
+    inspections = (
+        db.query(Inspection)
+        .filter(Inspection.org_id == current_user.org_id, Inspection.id.in_(insp_ids))
+        .order_by(Inspection.submitted_at.desc())
+        .all()
+    )
+    return [build_inspection_detail(db, insp) for insp in inspections]
+
+
 @router.get("/repairs/{repair_task_id}", response_model=RepairTaskOut)
 def get_repair(
     repair_task_id: str,

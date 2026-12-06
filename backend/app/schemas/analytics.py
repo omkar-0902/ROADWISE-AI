@@ -9,6 +9,8 @@ class AnalyticsSummaryOut(BaseModel):
     total_inspections: int
     by_status: dict[str, int]
     by_priority_band: dict[str, int]
+    by_verification_outcome: dict[str, int]
+    by_detection_review_status: dict[str, int]
     high_or_critical_count: int
     pending_repairs_count: int
     overdue_repairs_count: int

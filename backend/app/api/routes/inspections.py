@@ -1,10 +1,11 @@
 import io
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from PIL import Image, UnidentifiedImageError
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_org_record_or_404, require_permission
@@ -12,19 +13,24 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import Permission, Role, has_permission
 from app.models.domain import (
+    ActivityEvent,
+    Crew,
     CrewMember,
     Detection,
     DetectionRun,
     Inspection,
     InspectionAssignment,
     PrioritySnapshot,
+    RecurrenceFlag,
     RepairEvidence,
     RepairTask,
     Road,
     User,
     VerificationDecision,
 )
+from app.schemas.analytics import ActivityEventOut
 from app.schemas.inspections import (
+    CrewSummaryOut,
     DetectionOut,
     DetectionRunOut,
     InspectionAssignmentCreate,
@@ -36,6 +42,7 @@ from app.schemas.inspections import (
     InspectionReviewInputsUpdate,
     PaginatedInspectionsOut,
     PrioritySnapshotOut,
+    SubmitterSummaryOut,
     UploadImageResponse,
 )
 from app.schemas.repairs import (
@@ -47,7 +54,7 @@ from app.schemas.roads import RoadOut
 from app.services.ai_detector import run_pothole_detection
 from app.services.audit import create_notification, log_activity
 from app.services.priority import recompute_priority_snapshot
-from app.services.recurrence import detect_recurrence_for_inspection
+from app.services.recurrence import detect_recurrence_for_inspection, enrich_recurrence_flag
 from app.services.signed_urls import sign_image_url, sign_image_urls, strip_upload_signature
 from app.services.state_machine import (
     TransitionContext,
@@ -139,6 +146,11 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
         .filter(Road.org_id == inspection.org_id, Road.id == inspection.road_id)
         .first()
     )
+    submitter = (
+        db.query(User)
+        .filter(User.org_id == inspection.org_id, User.id == inspection.submitted_by)
+        .first()
+    )
     priority = (
         db.query(PrioritySnapshot)
         .filter(PrioritySnapshot.org_id == inspection.org_id, PrioritySnapshot.inspection_id == inspection.id)
@@ -161,8 +173,14 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
         .filter(RepairTask.org_id == inspection.org_id, RepairTask.inspection_id == inspection.id)
         .first()
     )
+    crew = None
     evidence = None
     if repair_task is not None:
+        crew = (
+            db.query(Crew)
+            .filter(Crew.org_id == inspection.org_id, Crew.id == repair_task.crew_id)
+            .first()
+        )
         evidence = (
             db.query(RepairEvidence)
             .filter(
@@ -178,6 +196,18 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
             VerificationDecision.inspection_id == inspection.id,
         )
         .order_by(VerificationDecision.decided_at.desc())
+        .all()
+    )
+    recurrence_rows = (
+        db.query(RecurrenceFlag)
+        .filter(
+            RecurrenceFlag.org_id == inspection.org_id,
+            or_(
+                RecurrenceFlag.new_inspection_id == inspection.id,
+                RecurrenceFlag.prior_inspection_id == inspection.id,
+            ),
+        )
+        .order_by(RecurrenceFlag.created_at.desc())
         .all()
     )
     overdue = is_inspection_overdue(inspection.status, repair_task.due_date if repair_task else None)
@@ -215,18 +245,56 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
     )
 
     road_out = RoadOut.model_validate(road)
+    submitter_out = (
+        SubmitterSummaryOut.model_validate(submitter)
+        if submitter is not None
+        else SubmitterSummaryOut(id=inspection.submitted_by, name="Unknown User", role="field_inspector")
+    )
     return InspectionDetailOut(
         inspection=inspection_out,
         road=road_out,
+        submitter=submitter_out,
         is_repair_eligible=road_out.responsibility_type in ("client_owned", "contract"),
         priority=PrioritySnapshotOut.model_validate(priority) if priority else None,
         latest_run=latest_run_out,
         detections=[DetectionOut.model_validate(d) for d in detections],
         repair_task=repair_task_out,
+        crew=CrewSummaryOut.model_validate(crew) if crew else None,
         evidence=evidence_out,
         verification_decisions=[VerificationDecisionOut.model_validate(v) for v in decisions],
+        recurrence_flags=[enrich_recurrence_flag(db, f) for f in recurrence_rows],
         is_overdue=overdue,
     )
+
+
+_SEVERITY_RANK = {"none": 0, "low": 1, "moderate": 2, "medium": 2, "high": 3}
+
+SortByField = Literal[
+    "code",
+    "inspection_date",
+    "priority_score",
+    "status",
+    "severity",
+    "submitted_at",
+]
+
+
+def _sort_inspection_details(
+    items: list[InspectionDetailOut],
+    sort_by: SortByField,
+    sort_dir: Literal["asc", "desc"],
+) -> list[InspectionDetailOut]:
+    key_extractors = {
+        "code": lambda d: d.inspection.code,
+        "inspection_date": lambda d: d.inspection.inspection_date,
+        "priority_score": lambda d: d.priority.score if d.priority else 0,
+        "status": lambda d: d.inspection.status,
+        "severity": lambda d: _SEVERITY_RANK.get(
+            (d.inspection.severity or d.inspection.ai_suggested_severity or "").lower(), 0
+        ),
+        "submitted_at": lambda d: d.inspection.submitted_at,
+    }
+    return sorted(items, key=key_extractors[sort_by], reverse=(sort_dir == "desc"))
 
 
 def _normalize_severity_token(value: Optional[str]) -> Optional[str]:
@@ -493,6 +561,8 @@ def list_inspections(
     responsibility: Optional[str] = Query(default=None),
     overdue_only: bool = Query(default=False),
     search: Optional[str] = Query(default=None),
+    sort_by: SortByField = Query(default="submitted_at"),
+    sort_dir: Literal["asc", "desc"] = Query(default="desc"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(
@@ -511,14 +581,40 @@ def list_inspections(
         overdue_only=overdue_only,
         search=search,
     )
-    total = len(filtered)
+    ordered = _sort_inspection_details(filtered, sort_by, sort_dir)
+    total = len(ordered)
     start = (page - 1) * page_size
     end = start + page_size
     return PaginatedInspectionsOut(
-        items=filtered[start:end],
+        items=ordered[start:end],
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.get("/{inspection_id}/activity", response_model=list[ActivityEventOut])
+def list_inspection_activity(
+    inspection_id: str,
+    current_user: User = Depends(
+        require_permission(Permission.INSPECTION_VIEW_ALL, Permission.INSPECTION_VIEW_SCOPED)
+    ),
+    db: Session = Depends(get_db),
+):
+    inspection = get_org_record_or_404(db, Inspection, inspection_id, current_user.org_id, label="Inspection")
+    if not can_view_inspection(db, current_user, inspection):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this inspection.",
+        )
+    return (
+        db.query(ActivityEvent)
+        .filter(
+            ActivityEvent.org_id == current_user.org_id,
+            ActivityEvent.entity_id == inspection.id,
+        )
+        .order_by(ActivityEvent.created_at.desc())
+        .all()
     )
 
 

@@ -133,12 +133,18 @@ The frontend currently isolates all persistence behind `dataRepository` (`src/se
 
 ## 8. Prioritised Fix List
 
-### Backend Should Change (Optional / Remaining Compatibility Helpers)
+### Backend Should Change (Status)
 
-1. **P1 — Embed `submitter` summary, `crew` summary, and `recurrence_flags` in `InspectionDetailOut` (`backend/app/schemas/inspections.py`, `backend/app/api/routes/inspections.py`)**: Currently `InspectionDetailOut` omits `submitter`, `crew`, and `recurrence_flags`, which frontend `InspectionEnriched` expects on detail and list views.
-2. **P2 — Add `sort_by` and `sort_dir` query params on `GET /api/v1/inspections` (`backend/app/api/routes/inspections.py`)**: Frontend `InspectionsListPage` sorts server-side by `submittedAt`, `priorityScore`, `status`, and `code`.
-3. **P2 — Support `PATCH /api/v1/team/crews/{crew_id}` or `PUT` consistently and document `CORS_ORIGINS` for `:4173`**: Minor DX alignment.
-4. **Already completed in `/backend`:** Short-lived 10-minute HMAC-signed org-scoped image URLs (`app/services/signed_urls.py`, `app/api/routes/files.py`), OpenCV annotated images per detection run, `GET /api/v1/inspections/map`, list pagination & `severity` filter, enriched `RecurrenceFlagOut`, and `GET /api/v1/analytics/summary`.
+1. **Completed — Embed `submitter` (`id, name, role`), `crew` (`id, name`), and `recurrence_flags` (enriched with prior repair history) in `InspectionDetailOut`** (`backend/app/schemas/inspections.py`, `backend/app/api/routes/inspections.py`).
+2. **Completed — Add whitelisted `sort_by` (`code`, `inspection_date`, `priority_score`, `status`, `severity`, `submitted_at`) and `sort_dir` (`asc`, `desc`) on `GET /api/v1/inspections`** (`backend/app/api/routes/inspections.py`).
+3. **Completed — Add missing frontend-needed endpoints & fields:**
+   - `GET /api/v1/repairs/workspace` (`InspectionDetailOut[]` for `RepairsPage` assignable + active/done repairs)
+   - `GET /api/v1/inspections/{inspection_id}/activity` (inspection-scoped activity timeline)
+   - `PATCH /api/v1/team/crews/{crew_id}` (alongside `PUT`)
+   - `InvitationOut.invite_url` (`/accept-invite?token=...`)
+   - `AnalyticsSummaryOut.by_verification_outcome` & `by_detection_review_status`
+   - `http://localhost:4173,http://127.0.0.1:4173` added to default `CORS_ORIGINS`
+4. **Completed — Short-lived 10-minute HMAC-signed org-scoped image URLs** (`app/services/signed_urls.py`, `app/api/routes/files.py`), OpenCV annotated images per detection run, `GET /api/v1/inspections/map`, and `GET /api/v1/auth/me` session restoration (`user` + `organisation`).
 
 ### Frontend Should Change (Exact Files & Locations)
 
