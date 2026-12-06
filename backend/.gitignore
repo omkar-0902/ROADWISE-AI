@@ -1,0 +1,4 @@
+.ultralytics/
+*.db
+uploads/
+.env
