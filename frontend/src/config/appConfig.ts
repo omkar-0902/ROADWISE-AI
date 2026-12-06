@@ -1,19 +1,32 @@
 /**
  * Centralised configuration for ROADWISE AI post-login application.
- * Prototype values are explicitly marked and surfaced read-only in Settings.
+ * Connects to the FastAPI backend at VITE_API_BASE_URL unless VITE_USE_MOCK=true.
  */
 
+const useMock =
+  (import.meta.env.VITE_USE_MOCK ?? 'false') === 'true' ||
+  import.meta.env.VITE_REPOSITORY_MODE === 'mock';
+
+const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(
+  /\/+$/,
+  ''
+);
+
 export const appConfig = {
-  // Authentication & demo mode
+  // Offline mock toggle (VITE_USE_MOCK=true)
+  useMock,
   enableDemoAuth: (import.meta.env.VITE_ENABLE_DEMO_AUTH ?? 'true') !== 'false',
 
   // Data repository mode ('mock' | 'http')
-  repositoryMode: (import.meta.env.VITE_REPOSITORY_MODE ?? 'mock') as 'mock' | 'http',
-  apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
+  repositoryMode: (useMock ? 'mock' : 'http') as 'mock' | 'http',
+  apiBaseUrl: rawApiBaseUrl,
 
   // AI detection provider ('mock' | 'http')
-  aiProviderMode: (import.meta.env.VITE_AI_PROVIDER ?? 'mock') as 'mock' | 'http',
-  aiEndpointUrl: import.meta.env.VITE_AI_ENDPOINT ?? '',
+  aiProviderMode: (useMock || import.meta.env.VITE_AI_PROVIDER === 'mock' ? 'mock' : 'http') as
+    | 'mock'
+    | 'http',
+  aiEndpointUrl:
+    import.meta.env.VITE_AI_ENDPOINT || `${rawApiBaseUrl}/detect`,
   aiTimeoutMs: 15000,
 
   // Map tile configuration
@@ -60,3 +73,24 @@ export const appConfig = {
     ],
   },
 } as const;
+
+/**
+ * Resolves image URLs for `<img src>`:
+ * - Static frontend assets (`/images/...`), `blob:`, `data:`, and `http(s)://` pass through as-is.
+ * - Backend-served signed URLs (`/uploads/...` or `/api/v1/uploads/...`) are prefixed with `apiBaseUrl`.
+ */
+export function resolveMediaUrl(url: string | undefined | null): string {
+  if (!url) return '';
+  if (
+    url.startsWith('http://') ||
+    url.startsWith('https://') ||
+    url.startsWith('blob:') ||
+    url.startsWith('data:')
+  ) {
+    return url;
+  }
+  if (url.startsWith('/uploads/') || url.startsWith('/api/v1/uploads/')) {
+    return `${appConfig.apiBaseUrl}${url}`;
+  }
+  return url;
+}
