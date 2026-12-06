@@ -564,7 +564,7 @@ def list_inspections(
     sort_by: SortByField = Query(default="submitted_at"),
     sort_dir: Literal["asc", "desc"] = Query(default="desc"),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=200),
     current_user: User = Depends(
         require_permission(Permission.INSPECTION_VIEW_ALL, Permission.INSPECTION_VIEW_SCOPED)
     ),

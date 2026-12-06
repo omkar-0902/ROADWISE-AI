@@ -392,3 +392,19 @@ def test_alembic_upgrade_head_creates_all_tables(tmp_path: Path, monkeypatch):
     conn.close()
     assert {"organisations", "users", "roads", "inspections", "detections", "repair_tasks", "verification_decisions", "recurrence_flags", "alembic_version"}.issubset(tables)
     get_settings.cache_clear()
+
+
+def test_inspections_page_size_bounds(client):
+    reg = register_org(client, org_name="PageBounds Org", email="bounds@test.com")
+    tok = reg["access_token"]
+
+    default_res = client.get("/api/v1/inspections", headers=auth_headers(tok))
+    assert default_res.status_code == 200
+    assert default_res.json()["page_size"] == 20
+
+    max_res = client.get("/api/v1/inspections?page_size=200", headers=auth_headers(tok))
+    assert max_res.status_code == 200
+    assert max_res.json()["page_size"] == 200
+
+    over_res = client.get("/api/v1/inspections?page_size=201", headers=auth_headers(tok))
+    assert over_res.status_code == 422

@@ -289,7 +289,7 @@ Authorization: Bearer <access_token>
 
 ### `GET /api/v1/inspections`
 - **Allowed roles:** All 6 roles (role-scoped within `org_id`)
-- **Query Params:** `status`, `priority` (`Critical`/`High`/`Medium`/`Low`), `severity` (`low`/`medium`/`high` or `Low`/`Moderate`/`High`), `road_id`, `responsibility` (`client_owned`/`contract`/`external`), `overdue_only` (`bool`), `search` (`string`), `sort_by` (`code` | `inspection_date` | `priority_score` | `status` | `severity` | `submitted_at`, default `submitted_at`), `sort_dir` (`asc` | `desc`, default `desc`), `page` (`>=1`), `page_size` (`1..100`)
+- **Query Params:** `status`, `priority` (`Critical`/`High`/`Medium`/`Low`), `severity` (`low`/`medium`/`high` or `Low`/`Moderate`/`High`), `road_id`, `responsibility` (`client_owned`/`contract`/`external`), `overdue_only` (`bool`), `search` (`string`), `sort_by` (`code` | `inspection_date` | `priority_score` | `status` | `severity` | `submitted_at`, default `submitted_at`), `sort_dir` (`asc` | `desc`, default `desc`), `page` (`>=1`), `page_size` (`1..200`, default `20`)
 - **Response (`200`):**
 ```json
 {
