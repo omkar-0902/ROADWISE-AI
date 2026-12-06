@@ -111,12 +111,34 @@ export const NewInspectionPage: React.FC = () => {
     setSubmitting(true);
 
     try {
+      let finalImageUrl = imageUrl;
+      let finalWidth = imageDims.w;
+      let finalHeight = imageDims.h;
+
+      if (!appConfig.useMock) {
+        let fileToUpload = imageFile;
+        if (!fileToUpload && imageUrl.startsWith('/')) {
+          const sampleRes = await fetch(imageUrl);
+          if (sampleRes.ok) {
+            const blob = await sampleRes.blob();
+            const name = imageUrl.split('/').pop() || 'sample.jpg';
+            fileToUpload = new File([blob], name, { type: blob.type || 'image/jpeg' });
+          }
+        }
+        if (fileToUpload) {
+          const uploaded = await dataRepository.uploadImage(requestContext, fileToUpload);
+          finalImageUrl = uploaded.imageUrl;
+          finalWidth = uploaded.imageWidth;
+          finalHeight = uploaded.imageHeight;
+        }
+      }
+
       const created = await dataRepository.createInspection(requestContext, {
         roadId,
         chainage,
-        imageUrl,
-        imageWidth: imageDims.w,
-        imageHeight: imageDims.h,
+        imageUrl: finalImageUrl,
+        imageWidth: finalWidth,
+        imageHeight: finalHeight,
         latitude: Number(latitude) || 12.9716,
         longitude: Number(longitude) || 77.5946,
         locationSource,
@@ -124,6 +146,7 @@ export const NewInspectionPage: React.FC = () => {
         notes: notes.trim() || 'Field road damage submission.',
         severity: severity || null,
         assignmentId,
+        runAiDetection: true,
       });
 
       pushToast(`Inspection ${created.inspection.code} saved. Starting AI detection…`, 'success');

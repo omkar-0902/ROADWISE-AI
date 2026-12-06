@@ -15,7 +15,7 @@ import { PageHeader } from '../../components/app/PageHeader';
 import { SkeletonBlock } from '../../components/app/Skeleton';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
-import type { RecurrenceFlag } from '../../types/domain';
+import type { AnalyticsSummary, RecurrenceFlag } from '../../types/domain';
 
 function downloadCsv(filename: string, header: string[], rows: Array<Array<string | number>>) {
   const csv = [
@@ -35,6 +35,7 @@ export const AnalyticsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
   const [items, setItems] = useState<InspectionEnriched[]>([]);
   const [recurrenceFlags, setRecurrenceFlags] = useState<RecurrenceFlag[]>([]);
+  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [daysFilter, setDaysFilter] = useState<'ALL' | '30' | '7'>('ALL');
   const [showTables, setShowTables] = useState(false);
@@ -45,15 +46,19 @@ export const AnalyticsPage: React.FC = () => {
     Promise.all([
       dataRepository.listInspections(requestContext, { pageSize: 500 }),
       dataRepository.listRecurrenceFlags(requestContext),
+      dataRepository.getAnalyticsSummary(requestContext),
     ])
-      .then(([res, flags]) => {
+      .then(([res, flags, analyticsSummary]) => {
         setItems(res.items);
         setRecurrenceFlags(flags);
+        setSummary(analyticsSummary);
       })
       .finally(() => setLoading(false));
   }, [requestContext]);
 
   if (!session) return null;
+
+  const useServerSummary = daysFilter === 'ALL' && summary !== null;
 
   const cutoffMs =
     daysFilter === 'ALL'
@@ -74,41 +79,127 @@ export const AnalyticsPage: React.FC = () => {
     'Verified',
     'Needs Rework',
     'Reopened',
-    'Closed',
   ].map((status) => ({
     name: status,
-    count: filtered.filter((i) => i.inspection.status === status).length,
+    count: useServerSummary
+      ? summary.byStatus[status] ?? 0
+      : filtered.filter((i) => i.inspection.status === status).length,
   }));
 
   const priorityData = [
-    { name: 'Critical', count: filtered.filter((i) => i.priority?.band === 'Critical').length, color: '#B42318' },
-    { name: 'High', count: filtered.filter((i) => i.priority?.band === 'High').length, color: '#B54708' },
-    { name: 'Medium', count: filtered.filter((i) => i.priority?.band === 'Medium').length, color: '#8A6A00' },
-    { name: 'Low', count: filtered.filter((i) => i.priority?.band === 'Low').length, color: '#41537A' },
+    {
+      name: 'Critical',
+      count: useServerSummary
+        ? summary.byPriorityBand['Critical'] ?? 0
+        : filtered.filter((i) => i.priority?.band === 'Critical').length,
+      color: '#B42318',
+    },
+    {
+      name: 'High',
+      count: useServerSummary
+        ? summary.byPriorityBand['High'] ?? 0
+        : filtered.filter((i) => i.priority?.band === 'High').length,
+      color: '#B54708',
+    },
+    {
+      name: 'Medium',
+      count: useServerSummary
+        ? summary.byPriorityBand['Medium'] ?? 0
+        : filtered.filter((i) => i.priority?.band === 'Medium').length,
+      color: '#8A6A00',
+    },
+    {
+      name: 'Low',
+      count: useServerSummary
+        ? summary.byPriorityBand['Low'] ?? 0
+        : filtered.filter((i) => i.priority?.band === 'Low').length,
+      color: '#41537A',
+    },
   ];
 
   const allDetections = filtered.flatMap((i) => i.detections);
   const reviewerDecisionsData = [
-    { name: 'Confirmed', count: allDetections.filter((d) => d.reviewStatus === 'confirmed').length, color: '#0058DD' },
-    { name: 'Pending', count: allDetections.filter((d) => d.reviewStatus === 'pending').length, color: '#6985B4' },
-    { name: 'Rejected', count: allDetections.filter((d) => d.reviewStatus === 'rejected').length, color: '#D8DBE3' },
+    {
+      name: 'Confirmed',
+      count: useServerSummary
+        ? summary.byDetectionReviewStatus['confirmed'] ?? 0
+        : allDetections.filter((d) => d.reviewStatus === 'confirmed').length,
+      color: '#0058DD',
+    },
+    {
+      name: 'Pending',
+      count: useServerSummary
+        ? summary.byDetectionReviewStatus['pending'] ?? 0
+        : allDetections.filter((d) => d.reviewStatus === 'pending').length,
+      color: '#6985B4',
+    },
+    {
+      name: 'Rejected',
+      count: useServerSummary
+        ? summary.byDetectionReviewStatus['rejected'] ?? 0
+        : allDetections.filter((d) => d.reviewStatus === 'rejected').length,
+      color: '#D8DBE3',
+    },
   ];
+  const totalReviewedDetections = reviewerDecisionsData.reduce((acc, r) => acc + r.count, 0);
 
   const allDecisions = filtered.flatMap((i) => i.verificationDecisions);
   const verificationData = [
-    { name: 'Verified', count: allDecisions.filter((d) => d.outcome === 'Verified').length, color: '#1E6B52' },
-    { name: 'Needs Rework', count: allDecisions.filter((d) => d.outcome === 'Needs Rework').length, color: '#B54708' },
-    { name: 'Unable to Confirm', count: allDecisions.filter((d) => d.outcome === 'Unable to Confirm').length, color: '#6985B4' },
+    {
+      name: 'Verified',
+      count: useServerSummary
+        ? summary.byVerificationOutcome['Verified'] ?? 0
+        : allDecisions.filter((d) => d.outcome === 'Verified').length,
+      color: '#1E6B52',
+    },
+    {
+      name: 'Needs Rework',
+      count: useServerSummary
+        ? summary.byVerificationOutcome['Needs Rework'] ?? 0
+        : allDecisions.filter((d) => d.outcome === 'Needs Rework').length,
+      color: '#B54708',
+    },
+    {
+      name: 'Unable to Confirm',
+      count: useServerSummary
+        ? summary.byVerificationOutcome['Unable to Confirm'] ?? 0
+        : allDecisions.filter((d) => d.outcome === 'Unable to Confirm').length,
+      color: '#6985B4',
+    },
   ];
+  const totalVerificationDecisions = verificationData.reduce((acc, v) => acc + v.count, 0);
 
-  const overdueCount = filtered.filter((i) => i.isOverdue).length;
+  const overdueCount = useServerSummary
+    ? summary.overdueRepairsCount
+    : filtered.filter((i) => i.isOverdue).length;
   const recurrenceByStatus = [
-    { name: 'Pending', count: recurrenceFlags.filter((f) => f.status === 'pending').length },
-    { name: 'Confirmed', count: recurrenceFlags.filter((f) => f.status === 'confirmed').length },
+    {
+      name: 'Pending',
+      count: useServerSummary
+        ? summary.pendingRecurrenceFlags
+        : recurrenceFlags.filter((f) => f.status === 'pending').length,
+    },
+    {
+      name: 'Confirmed',
+      count: useServerSummary
+        ? summary.confirmedRecurrenceFlags
+        : recurrenceFlags.filter((f) => f.status === 'confirmed').length,
+    },
     { name: 'Rejected', count: recurrenceFlags.filter((f) => f.status === 'rejected').length },
   ];
 
-  const handleExportInspections = () => {
+  const handleExportInspections = async () => {
+    if (daysFilter === 'ALL' && requestContext) {
+      const csv = await dataRepository.exportInspectionsCsv(requestContext);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
     downloadCsv(
       `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`,
       ['ID', 'Road', 'Status', 'Severity', 'Priority Score', 'Priority Band', 'Overdue'],
@@ -143,7 +234,7 @@ export const AnalyticsPage: React.FC = () => {
   return (
     <div className="space-y-[20px]">
       <PageHeader
-        eyebrow="Administrator · Operational Insights"
+        eyebrow="Analytics · Operational Insights"
         title="Analytics & Reports"
         subtitle="Derived statistics from organisation records. No predictions or extrapolations."
         actions={
@@ -305,7 +396,7 @@ export const AnalyticsPage: React.FC = () => {
                 Reviewer Decisions on AI Suggestions
               </h2>
               <p className="text-[12px] text-on-surface-secondary">
-                Human review outcomes (n={allDetections.length}). This is not a measure of model
+                Human review outcomes (n={totalReviewedDetections}). This is not a measure of model
                 accuracy.
               </p>
             </div>
@@ -347,7 +438,7 @@ export const AnalyticsPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-[12px]">
               <div className="border border-outline p-[12px] space-y-[6px]">
                 <div className="font-mono text-[11px] uppercase text-on-surface-secondary">
-                  Verification (n={allDecisions.length})
+                  Verification (n={totalVerificationDecisions})
                 </div>
                 {verificationData.map((v) => (
                   <div key={v.name} className="flex justify-between text-[13px]">

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Ban, Camera, CheckCircle2, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { DataTable, type ColumnDef } from '../../components/app/DataTable';
 import { Drawer } from '../../components/app/Drawer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -13,6 +14,7 @@ import {
 import { SegmentTag } from '../../components/app/SegmentTag';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
+import { appConfig, resolveMediaUrl } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { Crew } from '../../types/domain';
@@ -51,9 +53,10 @@ export const RepairsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
+      const canAssignRepairs = hasPermission(requestContext.role, 'repair.assign');
       const [repairs, crewList] = await Promise.all([
         dataRepository.listRepairs(requestContext),
-        dataRepository.listCrews(requestContext),
+        canAssignRepairs ? dataRepository.listCrews(requestContext) : Promise.resolve([]),
       ]);
       setItems(repairs);
       setCrews(crewList);
@@ -79,7 +82,7 @@ export const RepairsPage: React.FC = () => {
   }, [load]);
 
   if (!session) return null;
-  const isAdmin = session.user.role === 'administrator';
+  const isAdmin = isManagementRole(session.user.role);
 
   const assignable = items.filter(
     (i) => i.inspection.status === 'Under Review' || i.inspection.status === 'Reopened'
@@ -135,11 +138,22 @@ export const RepairsPage: React.FC = () => {
     }
   };
 
-  const handleCrewFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCrewFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files) return;
-    const urls = Array.from(files).map((f) => URL.createObjectURL(f));
-    setAfterPhotos((prev) => [...prev, ...urls]);
+    if (!files || !requestContext) return;
+    if (appConfig.useMock) {
+      const urls = Array.from(files).map((f) => URL.createObjectURL(f));
+      setAfterPhotos((prev) => [...prev, ...urls]);
+      return;
+    }
+    try {
+      const uploaded = await Promise.all(
+        Array.from(files).map((file) => dataRepository.uploadImage(requestContext, file))
+      );
+      setAfterPhotos((prev) => [...prev, ...uploaded.map((u) => u.imageUrl)]);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to upload photo.', 'error');
+    }
   };
 
   const handleCrewProgress = async (nextStatus: 'In Progress' | 'Awaiting Verification') => {
@@ -273,7 +287,7 @@ export const RepairsPage: React.FC = () => {
   return (
     <div className="space-y-[20px]">
       <PageHeader
-        eyebrow={isAdmin ? 'Administrator · Repair Dispatch' : 'Field Operations Team · My Jobs'}
+        eyebrow={isAdmin ? 'Operations · Repair Dispatch' : 'Maintenance Crew · My Jobs'}
         title={isAdmin ? 'Repair Management' : 'My Repair Jobs'}
         subtitle={
           isAdmin
@@ -546,7 +560,7 @@ export const RepairsPage: React.FC = () => {
 
             <div className="bg-asphalt-950 border border-asphalt-700 p-[4px]">
               <img
-                src={jobTarget.inspection.imageUrl}
+                src={resolveMediaUrl(jobTarget.inspection.imageUrl)}
                 alt="Before repair"
                 className="w-full h-[160px] object-cover rounded-none"
               />
@@ -611,7 +625,7 @@ export const RepairsPage: React.FC = () => {
                     {afterPhotos.map((url, idx) => (
                       <img
                         key={idx}
-                        src={url}
+                        src={resolveMediaUrl(url)}
                         alt={`After repair ${idx + 1}`}
                         className="h-[64px] w-full object-cover border border-outline"
                       />

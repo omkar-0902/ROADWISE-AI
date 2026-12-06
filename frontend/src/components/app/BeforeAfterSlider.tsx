@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Columns2, Maximize2, MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
+import { resolveMediaUrl } from '../../config/appConfig';
 import { usePrefersReducedMotion } from '../../motion';
 
 interface BeforeAfterSliderProps {
@@ -127,7 +128,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-[2px] bg-asphalt-700">
           <div className="relative bg-asphalt-950 overflow-hidden h-[320px] sm:h-[420px] flex items-center justify-center">
             <img
-              src={beforeUrl}
+              src={resolveMediaUrl(beforeUrl)}
               alt={beforeLabel}
               style={{ transform: `scale(${zoom})` }}
               className="max-h-full w-auto object-contain rounded-none transition-transform duration-150"
@@ -138,7 +139,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
           </div>
           <div className="relative bg-asphalt-950 overflow-hidden h-[320px] sm:h-[420px] flex items-center justify-center">
             <img
-              src={afterUrl}
+              src={resolveMediaUrl(afterUrl)}
               alt={afterLabel}
               style={{ transform: `scale(${zoom})` }}
               className="max-h-full w-auto object-contain rounded-none transition-transform duration-150"
@@ -160,7 +161,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
         >
           {/* After image (bottom layer) */}
           <img
-            src={afterUrl}
+            src={resolveMediaUrl(afterUrl)}
             alt={afterLabel}
             draggable={false}
             style={{ transform: `scale(${zoom})` }}
@@ -173,7 +174,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
             style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
           >
             <img
-              src={beforeUrl}
+              src={resolveMediaUrl(beforeUrl)}
               alt={beforeLabel}
               draggable={false}
               style={{ transform: `scale(${zoom})` }}

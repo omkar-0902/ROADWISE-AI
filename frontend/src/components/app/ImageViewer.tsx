@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Maximize2, Tag, ZoomIn, ZoomOut } from 'lucide-react';
+import { resolveMediaUrl } from '../../config/appConfig';
 import type { Detection, NormalizedBbox } from '../../types/domain';
 import { DetectionOverlay } from './DetectionOverlay';
 
@@ -176,7 +177,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
           }}
         >
           <img
-            src={useAnnotated && annotatedImageUrl ? annotatedImageUrl : imageUrl}
+            src={resolveMediaUrl(useAnnotated && annotatedImageUrl ? annotatedImageUrl : imageUrl)}
             alt={alt}
             draggable={false}
             className="block max-h-[540px] w-auto object-contain rounded-none"

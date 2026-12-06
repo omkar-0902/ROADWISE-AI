@@ -24,7 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { getNavForRole, ROLE_META, type NavGroup } from '../../auth/rbac';
+import { ALL_ROLES, getNavForRole, ROLE_META, type NavGroup } from '../../auth/rbac';
+import { appConfig } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { Notification, Role } from '../../types/domain';
 import { Logo } from '../ui/Logo';
@@ -390,26 +391,26 @@ export const AppShell: React.FC = () => {
                     )}
                   </div>
 
-                  {session.isDemoMode && (
+                  {(session.isDemoMode || appConfig.enableDemoAuth) && (
                     <div className="px-[14px] py-[10px] space-y-[8px]">
                       <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
-                        Switch Role (2-Role Model)
+                        Demo Role Switcher (6 Roles)
                       </div>
-                      <div className="grid grid-cols-1 gap-[6px]">
-                        {(['administrator', 'field_ops'] as Role[]).map((role) => {
+                      <div className="grid grid-cols-2 gap-[6px]">
+                        {ALL_ROLES.map((role) => {
                           const active = session.user.role === role;
                           return (
                             <button
                               key={role}
                               type="button"
                               onClick={() => handleSwitchRole(role)}
-                              className={`text-left px-[10px] py-[7px] rounded border text-[13px] transition-colors ${
+                              className={`text-left px-[8px] py-[6px] rounded border text-[12px] transition-colors ${
                                 active
                                   ? 'border-primary bg-primary-tint text-primary font-medium'
                                   : 'border-outline hover:bg-surface-soft text-on-surface'
                               }`}
                             >
-                              {ROLE_META[role].label}
+                              {ROLE_META[role].shortLabel}
                             </button>
                           );
                         })}

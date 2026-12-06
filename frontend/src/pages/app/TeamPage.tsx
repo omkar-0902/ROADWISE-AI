@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Plus, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { ROLE_META } from '../../auth/rbac';
+import { ALL_ROLES, hasPermission, ROLE_META } from '../../auth/rbac';
 import { DataTable, type ColumnDef } from '../../components/app/DataTable';
 import { Drawer } from '../../components/app/Drawer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -10,7 +10,7 @@ import { dataRepository } from '../../services';
 import type { Crew, Invitation, Role, User } from '../../types/domain';
 
 export const TeamPage: React.FC = () => {
-  const { requestContext } = useAuth();
+  const { session, requestContext } = useAuth();
   const { pushToast } = useToast();
 
   const [users, setUsers] = useState<User[]>([]);
@@ -20,7 +20,7 @@ export const TeamPage: React.FC = () => {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>('field_ops');
+  const [inviteRole, setInviteRole] = useState<Role>('field_inspector');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [crewDrawerOpen, setCrewDrawerOpen] = useState(false);
@@ -101,7 +101,11 @@ export const TeamPage: React.FC = () => {
     load();
   };
 
-  const fieldOpsUsers = users.filter((u) => u.role === 'field_ops' && u.status === 'active');
+  const crewCandidates = users.filter((u) => u.role === 'maintenance_crew' && u.status === 'active');
+  const canManageAdmins = session ? hasPermission(session.user.role, 'team.manage_admins') : false;
+  const assignableRoles = ALL_ROLES.filter(
+    (r) => canManageAdmins || (r !== 'owner' && r !== 'admin')
+  );
 
   const columns: ColumnDef<User>[] = [
     {
@@ -116,19 +120,26 @@ export const TeamPage: React.FC = () => {
     },
     {
       key: 'role',
-      header: 'Role (2-Role Model)',
-      render: (u) => (
-        <select
-          aria-label={`Role for ${u.name}`}
-          value={u.role}
-          disabled={u.status !== 'active'}
-          onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
-          className="px-[8px] py-[5px] border border-outline rounded text-[13px] bg-surface disabled:opacity-50"
-        >
-          <option value="administrator">{ROLE_META.administrator.label}</option>
-          <option value="field_ops">{ROLE_META.field_ops.label}</option>
-        </select>
-      ),
+      header: 'Role',
+      render: (u) => {
+        const isLockedAdmin = (u.role === 'owner' || u.role === 'admin') && !canManageAdmins;
+        const roleOptions = ALL_ROLES.filter((r) => r === u.role || assignableRoles.includes(r));
+        return (
+          <select
+            aria-label={`Role for ${u.name}`}
+            value={u.role}
+            disabled={u.status !== 'active' || isLockedAdmin}
+            onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
+            className="px-[8px] py-[5px] border border-outline rounded text-[13px] bg-surface disabled:opacity-50"
+          >
+            {roleOptions.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_META[r].label}
+              </option>
+            ))}
+          </select>
+        );
+      },
     },
     {
       key: 'status',
@@ -178,7 +189,7 @@ export const TeamPage: React.FC = () => {
       <PageHeader
         eyebrow="Administration"
         title="Team & Crews"
-        subtitle="Manage Administrator and Field Operations Team access, maintenance crews, and copyable invitations."
+        subtitle="Manage organisation roles, maintenance crews, and copyable invitations."
         actions={
           <>
             <button
@@ -270,7 +281,7 @@ export const TeamPage: React.FC = () => {
                 <div>
                   <div className="text-[14px] font-medium text-on-surface">{inv.email}</div>
                   <div className="font-mono text-[11px] text-on-surface-secondary">
-                    Role: {ROLE_META[inv.role].label} · Demo link (no email sent)
+                    Role: {ROLE_META[inv.role]?.label ?? inv.role}
                   </div>
                 </div>
                 <button
@@ -323,8 +334,11 @@ export const TeamPage: React.FC = () => {
               onChange={(e) => setInviteRole(e.target.value as Role)}
               className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
             >
-              <option value="field_ops">{ROLE_META.field_ops.label}</option>
-              <option value="administrator">{ROLE_META.administrator.label}</option>
+              {assignableRoles.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_META[r].label}
+                </option>
+              ))}
             </select>
           </div>
           <button
@@ -358,9 +372,9 @@ export const TeamPage: React.FC = () => {
           </div>
           <div className="space-y-[6px]">
             <span className="block text-[13px] font-medium">
-              Field Operations Team Members
+              Maintenance Crew Members
             </span>
-            {fieldOpsUsers.map((u) => (
+            {crewCandidates.map((u) => (
               <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">
                 <input
                   type="checkbox"

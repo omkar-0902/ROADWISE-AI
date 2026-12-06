@@ -10,7 +10,7 @@ import { SegmentTag } from '../../components/app/SegmentTag';
 import { SkeletonBlock } from '../../components/app/Skeleton';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
-import { appConfig } from '../../config/appConfig';
+import { appConfig, resolveMediaUrl } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { RecurrenceFlag, RecurrenceStatus } from '../../types/domain';
@@ -229,7 +229,7 @@ export const RecurrencePage: React.FC = () => {
                   </div>
                   <div className="bg-asphalt-950 p-[4px]">
                     <img
-                      src={priorIns.inspection.imageUrl}
+                      src={resolveMediaUrl(priorIns.inspection.imageUrl)}
                       alt={`Prior report ${priorIns.inspection.code}`}
                       className="w-full h-[210px] object-cover rounded-none"
                     />
@@ -252,7 +252,7 @@ export const RecurrencePage: React.FC = () => {
                   </div>
                   <div className="bg-asphalt-950 p-[4px]">
                     <img
-                      src={newIns.inspection.imageUrl}
+                      src={resolveMediaUrl(newIns.inspection.imageUrl)}
                       alt={`New report ${newIns.inspection.code}`}
                       className="w-full h-[210px] object-cover rounded-none"
                     />
