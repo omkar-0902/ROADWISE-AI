@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
@@ -42,7 +43,6 @@ def health_check():
 @router.post(
     "/detect",
     response_model=DetectEndpointResponse,
-    response_model_exclude_none=True,
 )
 async def detect_potholes_endpoint(file: UploadFile = File(...)):
     settings = get_settings()
@@ -109,7 +109,7 @@ async def detect_potholes_endpoint(file: UploadFile = File(...)):
         if tmp_path is not None and tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
 
-    return DetectEndpointResponse(
+    payload = DetectEndpointResponse(
         has_pothole=outcome.has_pothole,
         detection_count=outcome.detection_count,
         overall_severity=outcome.overall_severity,
@@ -122,5 +122,9 @@ async def detect_potholes_endpoint(file: UploadFile = File(...)):
             )
             for item in outcome.detections
         ],
-        mock=True if outcome.mock else None,
     )
+    if outcome.mock:
+        data = payload.model_dump()
+        data["mock"] = True
+        return JSONResponse(content=data)
+    return payload

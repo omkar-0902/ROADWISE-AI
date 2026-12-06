@@ -9,6 +9,7 @@ from app.api.routes.inspections import (
     can_view_inspection,
     resolve_local_upload_path,
 )
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import Permission, Role
 from app.models.domain import Detection, DetectionRun, Inspection, Road, User
@@ -52,12 +53,15 @@ def trigger_detection_run(
         )
 
     local_path = resolve_local_upload_path(inspection.image_url, current_user.org_id)
+    org_upload_dir = get_settings().upload_path / current_user.org_id
     try:
         outcome = run_pothole_detection(
             image_path=local_path,
             image_identifier=inspection.image_url,
             image_width=inspection.image_width,
             image_height=inspection.image_height,
+            annotated_output_dir=org_upload_dir,
+            org_id=current_user.org_id,
         )
     except FileNotFoundError as exc:
         raise HTTPException(

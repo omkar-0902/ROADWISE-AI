@@ -97,6 +97,14 @@ class RecurrenceFlagOut(BaseModel):
     reason: Optional[str] = None
     created_at: datetime
     is_sample: bool
+    new_inspection_code: Optional[str] = None
+    prior_inspection_code: Optional[str] = None
+    prior_inspection_date: Optional[str] = None
+    prior_repair_status: Optional[str] = None
+    prior_repair_due_date: Optional[str] = None
+    prior_after_image_urls: list[str] = Field(default_factory=list)
+    road_code: Optional[str] = None
+    road_name: Optional[str] = None
 
 
 class RecurrenceReviewRequest(BaseModel):

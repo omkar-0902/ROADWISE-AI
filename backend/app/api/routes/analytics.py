@@ -53,6 +53,9 @@ def get_analytics_summary(
         1 for t in repairs if t.status in ("Assigned", "In Progress", "Needs Rework", "Reopened")
     )
 
+    pending_rec = sum(1 for f in flags if f.status == "pending")
+    confirmed_rec = sum(1 for f in flags if f.status == "confirmed")
+
     return AnalyticsSummaryOut(
         org_id=org_id,
         total_inspections=len(inspections),
@@ -63,8 +66,9 @@ def get_analytics_summary(
         overdue_repairs_count=overdue_count,
         awaiting_verification_count=status_counts.get("Awaiting Verification", 0),
         verified_count=status_counts.get("Verified", 0),
-        pending_recurrence_flags=sum(1 for f in flags if f.status == "pending"),
-        confirmed_recurrence_flags=sum(1 for f in flags if f.status == "confirmed"),
+        pending_recurrence_flags=pending_rec,
+        confirmed_recurrence_flags=confirmed_rec,
+        possible_recurrence_cases=pending_rec + confirmed_rec,
     )
 
 

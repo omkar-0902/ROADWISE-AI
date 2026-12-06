@@ -3,6 +3,13 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.repairs import (
+    RepairEvidenceOut,
+    RepairTaskOut,
+    VerificationDecisionOut,
+)
+from app.schemas.roads import RoadOut
+
 
 SeverityType = Literal["Low", "Moderate", "High"]
 AiSeverityType = Literal["none", "low", "medium", "high"]
@@ -83,6 +90,7 @@ class DetectionRunOut(BaseModel):
     mock: bool = False
     created_at: datetime
     is_sample: bool
+    no_detection_message: Optional[str] = None
     suggestion_notice: str = (
         "AI detections are suggestions only and require human review before repair assignment."
     )
@@ -169,11 +177,41 @@ class InspectionOut(BaseModel):
 
 class InspectionDetailOut(BaseModel):
     inspection: InspectionOut
+    road: RoadOut
+    is_repair_eligible: bool
     priority: Optional[PrioritySnapshotOut] = None
     latest_run: Optional[DetectionRunOut] = None
     detections: list[DetectionOut] = Field(default_factory=list)
+    repair_task: Optional[RepairTaskOut] = None
+    evidence: Optional[RepairEvidenceOut] = None
+    verification_decisions: list[VerificationDecisionOut] = Field(default_factory=list)
     is_overdue: bool = False
     ai_disclaimer: str = "AI results are suggestions only; human confirmation is required."
+
+
+class PaginatedInspectionsOut(BaseModel):
+    items: list[InspectionDetailOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class InspectionMapMarkerOut(BaseModel):
+    id: str
+    code: str
+    latitude: float
+    longitude: float
+    priority_score: int
+    priority_band: str
+    status: str
+    severity: Optional[str] = None
+    ai_suggested_severity: Optional[str] = None
+    road_id: str
+    road_code: str
+    road_name: str
+    responsibility_type: str
+    is_repair_eligible: bool
+    is_overdue: bool
 
 
 class UploadImageResponse(BaseModel):
@@ -197,4 +235,3 @@ class DetectEndpointResponse(BaseModel):
     detection_count: int
     overall_severity: AiSeverityType
     detections: list[DetectEndpointItemOut]
-    mock: Optional[bool] = None

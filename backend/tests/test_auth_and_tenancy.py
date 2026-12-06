@@ -111,7 +111,10 @@ def test_strict_cross_organisation_isolation(client):
     # Org B lists must NEVER include Org A data
     assert client.get("/api/v1/roads", headers=auth_headers(tok_b)).json() == []
     assert client.get("/api/v1/team/crews", headers=auth_headers(tok_b)).json() == []
-    assert client.get("/api/v1/inspections", headers=auth_headers(tok_b)).json() == []
+    insp_list_b = client.get("/api/v1/inspections", headers=auth_headers(tok_b)).json()
+    assert insp_list_b["items"] == []
+    assert insp_list_b["total"] == 0
+    assert client.get("/api/v1/inspections/map", headers=auth_headers(tok_b)).json() == []
     assert len(client.get("/api/v1/team/users", headers=auth_headers(tok_b)).json()) == 1
 
     # Org B direct ID access must return 404 (not leaking existence)

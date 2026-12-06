@@ -3,10 +3,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
-from app.api.routes import inference
+from app.api.routes import files, inference
 from app.core.config import get_settings
 from app.core.database import get_db, init_db
 from app.services.ai_detector import ModelNotLoadedError, load_detector
@@ -46,8 +45,8 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(inference.router)
+    app.include_router(files.router)
     app.include_router(api_router)
-    app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 
     return app
 

@@ -3,9 +3,12 @@ import importlib.util
 import os
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
+
+import cv2
 
 from app.core.config import BACKEND_ROOT, get_settings
 
@@ -180,15 +183,56 @@ def get_detector_status() -> dict[str, Any]:
     }
 
 
+def _draw_annotated_copy(
+    *,
+    source_image_path: Path,
+    dest_dir: Path,
+    items: list[DetectedItem],
+) -> Path:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    img = cv2.imread(str(source_image_path))
+    if img is None:
+        raise ValueError(f"Failed to read image with OpenCV: {source_image_path}")
+    annotated = img.copy()
+    for item in items:
+        x1 = int(item.raw_bbox["x1"])
+        y1 = int(item.raw_bbox["y1"])
+        x2 = int(item.raw_bbox["x2"])
+        y2 = int(item.raw_bbox["y2"])
+        conf_txt = f"{item.confidence:.2f}" if item.confidence is not None else "manual"
+        caption = f"{item.class_label} {conf_txt} ({item.severity})"
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        text_y = max(y1 - 10, 20)
+        cv2.putText(
+            annotated,
+            caption,
+            (x1, text_y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            (0, 255, 0),
+            2,
+        )
+    out_path = dest_dir / f"annotated_{uuid.uuid4().hex}.jpg"
+    cv2.imwrite(str(out_path), annotated)
+    return out_path
+
+
 def _run_mock_detector(
     *,
     image_identifier: str,
     image_width: int,
     image_height: int,
     conf_threshold: float,
+    image_path: Optional[Path] = None,
+    annotated_output_dir: Optional[Path] = None,
+    org_id: Optional[str] = None,
 ) -> DetectorOutcome:
     """Explicit opt-in mock detector (used ONLY when ALLOW_MOCK_DETECTOR=true)."""
     if "empty" in image_identifier.lower():
+        annotated_url = None
+        if annotated_output_dir is not None and org_id and image_path is not None and image_path.is_file():
+            saved = _draw_annotated_copy(source_image_path=image_path, dest_dir=annotated_output_dir, items=[])
+            annotated_url = f"/uploads/{org_id}/{saved.name}"
         return DetectorOutcome(
             provider="mock",
             model_name="mock",
@@ -200,6 +244,7 @@ def _run_mock_detector(
             detections=[],
             duration_ms=10,
             mock=True,
+            annotated_image_url=annotated_url,
             raw_response={"mock": True, "has_pothole": False, "detection_count": 0},
         )
 
@@ -225,6 +270,11 @@ def _run_mock_detector(
         raw_bbox={"x1": x1_px, "y1": y1_px, "x2": x2_px, "y2": y2_px},
         bbox=NormalizedBbox(clamp01(x1_norm), clamp01(y1_norm), clamp01(w1_norm), clamp01(h1_norm)),
     )
+    annotated_url = None
+    if annotated_output_dir is not None and org_id and image_path is not None and image_path.is_file():
+        saved = _draw_annotated_copy(source_image_path=image_path, dest_dir=annotated_output_dir, items=[item])
+        annotated_url = f"/uploads/{org_id}/{saved.name}"
+
     return DetectorOutcome(
         provider="mock",
         model_name="mock",
@@ -236,6 +286,7 @@ def _run_mock_detector(
         detections=[item],
         duration_ms=12,
         mock=True,
+        annotated_image_url=annotated_url,
         raw_response={"mock": True, "has_pothole": True, "detection_count": 1, "overall_severity": sev},
     )
 
@@ -246,6 +297,8 @@ def run_pothole_detection(
     image_identifier: str,
     image_width: int,
     image_height: int,
+    annotated_output_dir: Optional[Path] = None,
+    org_id: Optional[str] = None,
 ) -> DetectorOutcome:
     """
     Run AI pothole detection using the startup-loaded RoadwiseDetector (`ml/ai_detector.py` + `ml/best.pt`).
@@ -261,6 +314,9 @@ def run_pothole_detection(
                 image_width=image_width,
                 image_height=image_height,
                 conf_threshold=settings.ai_confidence_threshold,
+                image_path=image_path,
+                annotated_output_dir=annotated_output_dir,
+                org_id=org_id,
             )
         raise ModelNotLoadedError("model not loaded")
 
@@ -271,12 +327,16 @@ def run_pothole_detection(
                 image_width=image_width,
                 image_height=image_height,
                 conf_threshold=settings.ai_confidence_threshold,
+                image_path=image_path,
+                annotated_output_dir=annotated_output_dir,
+                org_id=org_id,
             )
         raise FileNotFoundError(f"Image file not found on disk: {image_identifier}")
 
     t0 = time.perf_counter()
     raw_result = detector.detect_image(
         str(image_path),
+        output_dir=str(annotated_output_dir) if annotated_output_dir is not None else None,
         conf_threshold=settings.ai_confidence_threshold,
     )
     duration_ms = max(1, int((time.perf_counter() - t0) * 1000))
@@ -304,6 +364,15 @@ def run_pothole_detection(
             )
         )
 
+    annotated_url: Optional[str] = None
+    raw_annotated_path = raw_result.get("annotated_path")
+    if raw_annotated_path and annotated_output_dir is not None and org_id:
+        src_ann = Path(raw_annotated_path)
+        if src_ann.is_file():
+            unique_ann = annotated_output_dir / f"annotated_{uuid.uuid4().hex}.jpg"
+            src_ann.replace(unique_ann)
+            annotated_url = f"/uploads/{org_id}/{unique_ann.name}"
+
     overall_sev = str(raw_result.get("overall_severity", "none")).lower()
     has_pothole = bool(raw_result.get("has_pothole", len(items) > 0))
     det_count = int(raw_result.get("detection_count", len(items)))
@@ -319,6 +388,6 @@ def run_pothole_detection(
         detections=items,
         duration_ms=duration_ms,
         mock=False,
-        annotated_image_url=raw_result.get("annotated_path"),
+        annotated_image_url=annotated_url,
         raw_response=raw_result,
     )

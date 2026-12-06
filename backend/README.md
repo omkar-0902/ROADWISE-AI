@@ -54,12 +54,27 @@ Copy-Item .env.example .env
 
 - Health check: `GET http://127.0.0.1:8000/health` -> `{"status":"ok","model":"best.pt","conf_threshold":0.25}`
 - Direct inference: `POST http://127.0.0.1:8000/detect` (multipart form key `file`, `.jpg/.jpeg/.png/.webp`)
+- API Contract & OpenAPI: [docs/API_CONTRACT.md](./docs/API_CONTRACT.md) and [docs/openapi.json](./docs/openapi.json)
 - OpenAPI docs: `http://127.0.0.1:8000/docs`
 
 ### Run Tests
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
+```
+
+---
+
+## Database Migrations (Alembic)
+
+Alembic is configured in [alembic.ini](./alembic.ini) and [alembic/env.py](./alembic/env.py) and reads `DATABASE_URL` automatically from `.env`:
+
+```powershell
+# Apply all migrations (SQLite locally or Postgres/Supabase via DATABASE_URL)
+.\.venv\Scripts\python.exe -m alembic upgrade head
+
+# Create a new migration after editing SQLAlchemy models
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "describe_change"
 ```
 
 ---

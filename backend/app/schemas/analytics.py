@@ -16,6 +16,7 @@ class AnalyticsSummaryOut(BaseModel):
     verified_count: int
     pending_recurrence_flags: int
     confirmed_recurrence_flags: int
+    possible_recurrence_cases: int
 
 
 class ActivityEventOut(BaseModel):

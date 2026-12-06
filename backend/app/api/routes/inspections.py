@@ -18,6 +18,7 @@ from app.models.domain import (
     Inspection,
     InspectionAssignment,
     PrioritySnapshot,
+    RepairEvidence,
     RepairTask,
     Road,
     User,
@@ -30,11 +31,19 @@ from app.schemas.inspections import (
     InspectionAssignmentOut,
     InspectionCreate,
     InspectionDetailOut,
+    InspectionMapMarkerOut,
     InspectionOut,
     InspectionReviewInputsUpdate,
+    PaginatedInspectionsOut,
     PrioritySnapshotOut,
     UploadImageResponse,
 )
+from app.schemas.repairs import (
+    RepairEvidenceOut,
+    RepairTaskOut,
+    VerificationDecisionOut,
+)
+from app.schemas.roads import RoadOut
 from app.services.ai_detector import run_pothole_detection
 from app.services.audit import create_notification, log_activity
 from app.services.priority import recompute_priority_snapshot
@@ -55,6 +64,9 @@ ALLOWED_IMAGE_TYPES = {
     "image/webp": ".webp",
 }
 ALLOWED_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+NO_DETECTION_MESSAGE = (
+    "The model found no potholes in this image. This does not confirm the road is undamaged."
+)
 
 
 def resolve_local_upload_path(image_url: str, org_id: str) -> Optional[Path]:
@@ -120,6 +132,11 @@ def can_view_inspection(db: Session, user: User, inspection: Inspection) -> bool
 
 
 def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDetailOut:
+    road = (
+        db.query(Road)
+        .filter(Road.org_id == inspection.org_id, Road.id == inspection.road_id)
+        .first()
+    )
     priority = (
         db.query(PrioritySnapshot)
         .filter(PrioritySnapshot.org_id == inspection.org_id, PrioritySnapshot.inspection_id == inspection.id)
@@ -142,15 +159,117 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
         .filter(RepairTask.org_id == inspection.org_id, RepairTask.inspection_id == inspection.id)
         .first()
     )
+    evidence = None
+    if repair_task is not None:
+        evidence = (
+            db.query(RepairEvidence)
+            .filter(
+                RepairEvidence.org_id == inspection.org_id,
+                RepairEvidence.repair_task_id == repair_task.id,
+            )
+            .first()
+        )
+    decisions = (
+        db.query(VerificationDecision)
+        .filter(
+            VerificationDecision.org_id == inspection.org_id,
+            VerificationDecision.inspection_id == inspection.id,
+        )
+        .order_by(VerificationDecision.decided_at.desc())
+        .all()
+    )
     overdue = is_inspection_overdue(inspection.status, repair_task.due_date if repair_task else None)
 
+    latest_run_out = DetectionRunOut.model_validate(latest_run) if latest_run else None
+    if latest_run_out is not None and latest_run_out.status == "completed_empty":
+        latest_run_out.no_detection_message = NO_DETECTION_MESSAGE
+
+    repair_task_out = None
+    if repair_task is not None:
+        repair_task_out = RepairTaskOut.model_validate(repair_task)
+        repair_task_out.is_overdue = overdue
+
+    road_out = RoadOut.model_validate(road)
     return InspectionDetailOut(
         inspection=InspectionOut.model_validate(inspection),
+        road=road_out,
+        is_repair_eligible=road_out.responsibility_type in ("client_owned", "contract"),
         priority=PrioritySnapshotOut.model_validate(priority) if priority else None,
-        latest_run=DetectionRunOut.model_validate(latest_run) if latest_run else None,
+        latest_run=latest_run_out,
         detections=[DetectionOut.model_validate(d) for d in detections],
+        repair_task=repair_task_out,
+        evidence=RepairEvidenceOut.model_validate(evidence) if evidence else None,
+        verification_decisions=[VerificationDecisionOut.model_validate(v) for v in decisions],
         is_overdue=overdue,
     )
+
+
+def _normalize_severity_token(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    mapping = {
+        "low": "low",
+        "moderate": "medium",
+        "medium": "medium",
+        "high": "high",
+        "none": "none",
+    }
+    return mapping.get(value.strip().lower(), value.strip().lower())
+
+
+def _filter_org_inspections(
+    db: Session,
+    current_user: User,
+    *,
+    status_filter: Optional[str] = None,
+    priority_filter: Optional[str] = None,
+    severity_filter: Optional[str] = None,
+    road_id: Optional[str] = None,
+    responsibility: Optional[str] = None,
+    overdue_only: bool = False,
+    search: Optional[str] = None,
+) -> list[InspectionDetailOut]:
+    query = db.query(Inspection).filter(Inspection.org_id == current_user.org_id)
+    if status_filter:
+        query = query.filter(Inspection.status == status_filter)
+    if road_id:
+        query = query.filter(Inspection.road_id == road_id)
+
+    inspections = query.order_by(Inspection.submitted_at.desc()).all()
+    road_map = {r.id: r for r in db.query(Road).filter(Road.org_id == current_user.org_id).all()}
+
+    search_lower = search.strip().lower() if search else None
+    priority_lower = priority_filter.strip().lower() if priority_filter else None
+    sev_norm = _normalize_severity_token(severity_filter)
+
+    results: list[InspectionDetailOut] = []
+    for insp in inspections:
+        if not can_view_inspection(db, current_user, insp):
+            continue
+        road = road_map.get(insp.road_id)
+        if responsibility and (road is None or road.responsibility_type != responsibility):
+            continue
+        if sev_norm:
+            effective_sev = _normalize_severity_token(insp.severity or insp.ai_suggested_severity)
+            if effective_sev != sev_norm:
+                continue
+        if search_lower:
+            haystack = (
+                f"{insp.code} {insp.notes} {insp.chainage or ''} "
+                f"{road.code if road else ''} {road.name if road else ''}"
+            ).lower()
+            if search_lower not in haystack:
+                continue
+
+        detail = build_inspection_detail(db, insp)
+        if priority_lower:
+            if detail.priority is None or detail.priority.band.lower() != priority_lower:
+                continue
+        if overdue_only and not detail.is_overdue:
+            continue
+        results.append(detail)
+
+    return results
 
 
 def _next_inspection_code(db: Session, org_id: str) -> str:
@@ -290,10 +409,12 @@ def create_inspection_assignment(
     return assignment
 
 
-@router.get("", response_model=list[InspectionDetailOut])
-def list_inspections(
+@router.get("/map", response_model=list[InspectionMapMarkerOut])
+def list_inspection_map_markers(
     status_filter: Optional[str] = Query(default=None, alias="status"),
+    priority: Optional[str] = Query(default=None),
     priority_band: Optional[str] = Query(default=None),
+    severity: Optional[str] = Query(default=None),
     road_id: Optional[str] = Query(default=None),
     responsibility: Optional[str] = Query(default=None),
     overdue_only: bool = Query(default=False),
@@ -303,39 +424,76 @@ def list_inspections(
     ),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Inspection).filter(Inspection.org_id == current_user.org_id)
-    if status_filter:
-        query = query.filter(Inspection.status == status_filter)
-    if road_id:
-        query = query.filter(Inspection.road_id == road_id)
+    filtered = _filter_org_inspections(
+        db,
+        current_user,
+        status_filter=status_filter,
+        priority_filter=priority or priority_band,
+        severity_filter=severity,
+        road_id=road_id,
+        responsibility=responsibility,
+        overdue_only=overdue_only,
+        search=search,
+    )
+    return [
+        InspectionMapMarkerOut(
+            id=d.inspection.id,
+            code=d.inspection.code,
+            latitude=d.inspection.latitude,
+            longitude=d.inspection.longitude,
+            priority_score=d.priority.score if d.priority else 0,
+            priority_band=d.priority.band if d.priority else "Low",
+            status=d.inspection.status,
+            severity=d.inspection.severity,
+            ai_suggested_severity=d.inspection.ai_suggested_severity,
+            road_id=d.road.id,
+            road_code=d.road.code,
+            road_name=d.road.name,
+            responsibility_type=d.road.responsibility_type,
+            is_repair_eligible=d.is_repair_eligible,
+            is_overdue=d.is_overdue,
+        )
+        for d in filtered
+    ]
 
-    inspections = query.order_by(Inspection.submitted_at.desc()).all()
 
-    road_map = {
-        r.id: r
-        for r in db.query(Road).filter(Road.org_id == current_user.org_id).all()
-    }
-
-    results: list[InspectionDetailOut] = []
-    search_lower = search.strip().lower() if search else None
-    for insp in inspections:
-        if not can_view_inspection(db, current_user, insp):
-            continue
-        road = road_map.get(insp.road_id)
-        if responsibility and (road is None or road.responsibility_type != responsibility):
-            continue
-        if search_lower:
-            haystack = f"{insp.code} {insp.notes} {insp.chainage or ''} {road.code if road else ''} {road.name if road else ''}".lower()
-            if search_lower not in haystack:
-                continue
-        detail = build_inspection_detail(db, insp)
-        if priority_band and (detail.priority is None or detail.priority.band != priority_band):
-            continue
-        if overdue_only and not detail.is_overdue:
-            continue
-        results.append(detail)
-
-    return results
+@router.get("", response_model=PaginatedInspectionsOut)
+def list_inspections(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    priority: Optional[str] = Query(default=None),
+    priority_band: Optional[str] = Query(default=None),
+    severity: Optional[str] = Query(default=None),
+    road_id: Optional[str] = Query(default=None),
+    responsibility: Optional[str] = Query(default=None),
+    overdue_only: bool = Query(default=False),
+    search: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(
+        require_permission(Permission.INSPECTION_VIEW_ALL, Permission.INSPECTION_VIEW_SCOPED)
+    ),
+    db: Session = Depends(get_db),
+):
+    filtered = _filter_org_inspections(
+        db,
+        current_user,
+        status_filter=status_filter,
+        priority_filter=priority or priority_band,
+        severity_filter=severity,
+        road_id=road_id,
+        responsibility=responsibility,
+        overdue_only=overdue_only,
+        search=search,
+    )
+    total = len(filtered)
+    start = (page - 1) * page_size
+    end = start + page_size
+    return PaginatedInspectionsOut(
+        items=filtered[start:end],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/{inspection_id}", response_model=InspectionDetailOut)
@@ -408,12 +566,15 @@ def create_inspection(
 
     if payload.run_ai_detection:
         local_path = resolve_local_upload_path(inspection.image_url, current_user.org_id)
+        org_upload_dir = get_settings().upload_path / current_user.org_id
         try:
             outcome = run_pothole_detection(
                 image_path=local_path,
                 image_identifier=inspection.image_url,
                 image_width=inspection.image_width,
                 image_height=inspection.image_height,
+                annotated_output_dir=org_upload_dir,
+                org_id=current_user.org_id,
             )
         except FileNotFoundError as exc:
             raise HTTPException(
