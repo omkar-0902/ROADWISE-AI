@@ -1,0 +1,240 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ROADWISE AI — Tablet Landscape 1024px (State 3: Prioritise)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#FFFFFF',
+        'surface-soft': '#F8F8FA',
+        'primary-tint': '#ECF2FF',
+        'primary': '#0058DD',
+        'primary-hover': '#1968E0',
+        'on-primary': '#FFFFFF',
+        'on-surface': '#364056',
+        'on-surface-secondary': '#41537A',
+        'hairline-blue': '#6985B4',
+        'outline': '#D8DBE3',
+      },
+      borderRadius: {
+        'none': '0px',
+        'tag': '2px',
+        'DEFAULT': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit-4': '4px',
+        'unit-8': '8px',
+        'unit-16': '16px',
+        'unit-24': '24px',
+        'unit-32': '32px',
+        'unit-48': '48px',
+        'unit-64': '64px',
+        'unit-96': '96px',
+        'unit-120': '120px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'wordmark': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+        'eyebrow': ['"IBM Plex Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['52px', { lineHeight: '56px', letterSpacing: '-1.56px', fontWeight: '500' }],
+        'display-lg-tablet': ['44px', { lineHeight: '48px', letterSpacing: '-1.32px', fontWeight: '500' }],
+        'display-lg-mobile': ['34px', { lineHeight: '38px', letterSpacing: '-1.02px', fontWeight: '500' }],
+        'headline-md': ['32px', { lineHeight: '36px', letterSpacing: '-0.64px', fontWeight: '500' }],
+        'headline-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '500' }],
+        'strip-label': ['18px', { lineHeight: '24px', letterSpacing: '-0.18px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-lg-mobile': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'wordmark': ['16px', { lineHeight: '20px', letterSpacing: '0.96px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'readout-mono': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'eyebrow': ['11px', { lineHeight: '14px', letterSpacing: '1.54px', fontWeight: '500' }],
+        'tag-mono': ['11px', { lineHeight: '14px', letterSpacing: '0.88px', fontWeight: '500' }],
+        'tag-mono-mobile': ['10px', { lineHeight: '13px', letterSpacing: '0.8px', fontWeight: '500' }],
+        'numeral-mono': ['10px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'hover': '300ms',
+        'text-roll': '400ms',
+        'headline-rise': '900ms',
+        'image-mask': '1400ms',
+        'image-scale': '2000ms',
+        'boundary-draw': '800ms',
+      },
+      transitionDelay: {
+        'hover': '0ms',
+        'text-roll': '0ms',
+        'headline-rise': '150ms',
+        'image-mask': '400ms',
+        'image-scale': '400ms',
+        'boundary-draw': '1700ms',
+      },
+      transitionTimingFunction: {
+        'hover': 'ease-in-out',
+        'text-roll': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'headline-rise': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-mask': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-scale': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'boundary-draw': 'cubic-bezier(0.33, 1, 0.68, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Instrument+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
+
+  <!-- TABLET LANDSCAPE NAVBAR (72px, 32px margins) -->
+  <header class="fixed top-0 left-0 right-0 z-40 h-[72px] bg-transparent border-b border-outline">
+    <div class="max-w-[1024px] mx-auto h-full px-unit-32 flex items-center justify-between">
+      <a href="#top" class="inline-flex items-center gap-[12px]">
+        <span class="w-[26px] h-[26px] border-[1.5px] border-on-surface rounded-none inline-flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg width="10" height="18" viewBox="0 0 10 18" fill="none">
+            <line x1="5" y1="1" x2="5" y2="4.5" stroke="#0058DD" stroke-width="1.5"></line>
+            <line x1="5" y1="7" x2="5" y2="11" stroke="#0058DD" stroke-width="1.5"></line>
+            <line x1="5" y1="13.5" x2="5" y2="17" stroke="#0058DD" stroke-width="1.5"></line>
+          </svg>
+        </span>
+        <span data-design-text-token="wordmark" class="font-wordmark text-wordmark text-on-surface uppercase whitespace-nowrap">ROADWISE <span class="text-primary">AI</span></span>
+      </a>
+
+      <nav aria-label="Primary" class="flex items-center gap-[24px]">
+        <a href="#product" class="inline-flex items-center gap-[6px] whitespace-nowrap">
+          <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">01</span>
+          <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Product</span>
+        </a>
+        <a href="#how-it-works" class="inline-flex items-center gap-[6px] whitespace-nowrap">
+          <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">02</span>
+          <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">How It Works</span>
+        </a>
+        <a href="#capabilities" class="inline-flex items-center gap-[6px] whitespace-nowrap">
+          <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">03</span>
+          <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Capabilities</span>
+        </a>
+        <a href="#about" class="inline-flex items-center gap-[6px] whitespace-nowrap">
+          <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">04</span>
+          <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">About</span>
+        </a>
+      </nav>
+
+      <div class="flex items-center gap-[20px]">
+        <a href="#sign-in" class="font-label text-label-lg text-on-surface whitespace-nowrap" data-design-text-token="label-lg">Sign In</a>
+        <button type="button" class="inline-flex items-center gap-[8px] h-[40px] px-[20px] rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors duration-hover whitespace-nowrap">
+          <span data-design-text-token="label-lg">Get Started</span>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7H11.5M11.5 7L7.5 3M11.5 7L7.5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"></path></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO (State 3: Prioritise) -->
+  <main id="top" class="w-full bg-surface">
+    <section class="relative w-full h-[648px] overflow-hidden rounded-none">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrA8JwgOak0vDZm-sAcm2aCd_JVcoQp0O0KjMvRZfGp47iZlgM8W7S0jCjQs6v_dyR4BNRFhBr2E4CQU5sLU5bFEd7n-NGdXzWr6YqZmf-rFJiusYUNOrz3hNUgKN73RH3uK0prScNxNPPEyYaP5FXjvReE9NFomFBFo3IV-vzC0MWFFuwoJbnaxnXmCPp8MgPZ1udtB4GMJuzEXzZVQ_Y0pvul2ar3OaJSXr_04i60U6VWW3Oa-MkqTEyU" alt="Weathered asphalt road with foreground pothole" class="absolute inset-0 w-full h-full object-cover object-center rounded-none">
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-[120px] bg-gradient-to-b from-surface to-transparent"></div>
+
+      <!-- Sky Text: 8-col grid, 32px margins -->
+      <div class="relative z-10 max-w-[1024px] mx-auto px-unit-32 pt-[88px] grid grid-cols-8 gap-x-unit-24 items-start">
+        <div class="col-span-4 flex flex-col items-start">
+          <div class="inline-flex items-center gap-[12px] mb-unit-16">
+            <span class="w-[24px] h-[1px] bg-on-surface" aria-hidden="true"></span>
+            <span data-design-text-token="eyebrow" class="font-eyebrow text-eyebrow uppercase text-on-surface">Road Maintenance Intelligence</span>
+          </div>
+          <h1 class="font-display text-display-lg-tablet text-on-surface" data-design-text-token="display-lg-tablet">
+            Smarter roads begin with better intelligence.
+          </h1>
+        </div>
+
+        <div class="col-start-6 col-span-3 pt-[26px]">
+          <div class="w-full h-[1px] bg-outline mb-unit-16"></div>
+          <p class="font-body text-body-lg text-on-surface-secondary mb-unit-16" data-design-text-token="body-lg">
+            ROADWISE AI helps road maintenance teams detect road damage, understand its severity, prioritise repairs and verify completed work through one intelligent platform.
+          </p>
+          <div class="flex items-center gap-unit-16">
+            <button type="button" class="inline-flex items-center gap-[8px] h-[48px] px-[20px] rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors duration-hover whitespace-nowrap">
+              <span data-design-text-token="label-lg">Explore the Platform</span>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7H11.5M11.5 7L7.5 3M11.5 7L7.5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"></path></svg>
+            </button>
+            <a href="#sign-in" class="font-label text-label-lg text-on-surface underline underline-offset-4 decoration-1 whitespace-nowrap" data-design-text-token="label-lg">Sign In</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drafting Annotation Overlay -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none z-10" viewBox="0 0 1440 780" preserveAspectRatio="none">
+        <path d="M 885 538 L 968 530 L 1065 546 L 1128 582 L 1142 608 L 1098 638 L 1002 648 L 892 634 L 824 598 L 808 564 L 845 542 Z" fill="#0058DD" fill-opacity="0.06" stroke="#0058DD" stroke-width="1.5"></path>
+        <g stroke="#0058DD" stroke-width="1.5" fill="none">
+          <path d="M 804 538 V 526 H 816"></path>
+          <path d="M 1134 526 H 1146 V 538"></path>
+          <path d="M 804 640 V 652 H 816"></path>
+          <path d="M 1134 652 H 1146 V 640"></path>
+        </g>
+        <path d="M 968 530 V 466 H 1024" fill="none" stroke="#0058DD" stroke-width="1"></path>
+      </svg>
+
+      <!-- State 3 Tag: PRIORITY SCORE 68 · HIGH with 0..100 scale, ticks at 35, 60, 80, marker at 68 -->
+      <div class="absolute z-20 left-[71%] top-[54%] bg-surface/[0.94] rounded-tag border-l-2 border-primary px-[12px] py-[8px] flex flex-col gap-[6px]">
+        <span data-design-text-token="tag-mono" class="font-mono text-tag-mono uppercase text-on-surface whitespace-nowrap">Priority Score 68 · High</span>
+        <div class="flex flex-col gap-[4px]">
+          <div class="relative w-[160px] h-[4px] bg-primary-tint">
+            <span class="absolute left-[35%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+            <span class="absolute left-[60%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+            <span class="absolute left-[80%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+            <span class="absolute left-[68%] -top-[3px] w-[4px] h-[10px] bg-primary -translate-x-1/2"></span>
+          </div>
+          <div class="flex justify-between w-[160px] font-mono text-numeral-mono text-on-surface-secondary tabular-nums">
+            <span>0</span><span>35</span><span>60</span><span>80</span><span>100</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="absolute left-unit-32 bottom-unit-16 z-20 bg-surface/[0.94] px-[10px] py-[4px] rounded-tag">
+        <span data-design-text-token="tag-mono" class="font-mono text-tag-mono uppercase text-on-surface tabular-nums">Segment 04 · 12.9716° N, 77.5946° E · Sample Data</span>
+      </div>
+      <div class="absolute right-unit-32 bottom-unit-16 z-20 bg-surface/[0.94] px-[10px] py-[4px] rounded-tag">
+        <span data-design-text-token="tag-mono" class="font-mono text-tag-mono uppercase text-on-surface tabular-nums">Fig. 03</span>
+      </div>
+    </section>
+
+    <!-- READOUT STRIP (Column 03 Prioritise active) -->
+    <section aria-label="Lifecycle Readout Strip" class="w-full h-[120px] bg-surface">
+      <div class="max-w-[1024px] mx-auto h-full px-unit-32 grid grid-cols-4 gap-x-unit-24">
+        <div class="pt-unit-24 border-t border-outline">
+          <div class="font-mono text-numeral-mono text-on-surface-secondary mb-[4px]" data-design-text-token="numeral-mono">01</div>
+          <div class="font-display text-strip-label text-on-surface-secondary mb-[4px]" data-design-text-token="strip-label">Detect</div>
+          <div class="font-mono text-readout-mono text-on-surface-secondary tabular-nums" data-design-text-token="readout-mono">Potential pothole · 94%</div>
+        </div>
+        <div class="pt-unit-24 border-t border-outline">
+          <div class="font-mono text-numeral-mono text-on-surface-secondary mb-[4px]" data-design-text-token="numeral-mono">02</div>
+          <div class="font-display text-strip-label text-on-surface-secondary mb-[4px]" data-design-text-token="strip-label">Understand</div>
+          <div class="font-mono text-readout-mono text-on-surface-secondary tabular-nums" data-design-text-token="readout-mono">Severity · Moderate</div>
+        </div>
+        <div class="pt-unit-24 border-t-2 border-primary">
+          <div class="font-mono text-numeral-mono text-on-surface mb-[4px]" data-design-text-token="numeral-mono">03</div>
+          <div class="font-display text-strip-label text-on-surface mb-[4px]" data-design-text-token="strip-label">Prioritise</div>
+          <div class="font-mono text-readout-mono text-on-surface-secondary tabular-nums" data-design-text-token="readout-mono">Priority score 68 · High</div>
+        </div>
+        <div class="pt-unit-24 border-t border-outline">
+          <div class="font-mono text-numeral-mono text-on-surface-secondary mb-[4px]" data-design-text-token="numeral-mono">04</div>
+          <div class="font-display text-strip-label text-on-surface-secondary mb-[4px]" data-design-text-token="strip-label">Verify</div>
+          <div class="font-mono text-readout-mono text-on-surface-secondary tabular-nums" data-design-text-token="readout-mono">Human review</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+
+</body></html>

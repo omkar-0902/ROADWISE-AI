@@ -1,0 +1,354 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ROADWISE AI — Design System Sheet</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#FFFFFF',
+        'surface-soft': '#F8F8FA',
+        'primary-tint': '#ECF2FF',
+        'primary': '#0058DD',
+        'primary-hover': '#1968E0',
+        'on-primary': '#FFFFFF',
+        'on-surface': '#364056',
+        'on-surface-secondary': '#41537A',
+        'hairline-blue': '#6985B4',
+        'outline': '#D8DBE3',
+      },
+      borderRadius: {
+        'none': '0px',
+        'tag': '2px',
+        'DEFAULT': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit-4': '4px',
+        'unit-8': '8px',
+        'unit-16': '16px',
+        'unit-24': '24px',
+        'unit-32': '32px',
+        'unit-48': '48px',
+        'unit-64': '64px',
+        'unit-96': '96px',
+        'unit-120': '120px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'wordmark': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+        'eyebrow': ['"IBM Plex Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['52px', { lineHeight: '56px', letterSpacing: '-1.56px', fontWeight: '500' }],
+        'display-lg-tablet': ['44px', { lineHeight: '48px', letterSpacing: '-1.32px', fontWeight: '500' }],
+        'display-lg-mobile': ['34px', { lineHeight: '38px', letterSpacing: '-1.02px', fontWeight: '500' }],
+        'headline-md': ['32px', { lineHeight: '36px', letterSpacing: '-0.64px', fontWeight: '500' }],
+        'headline-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '500' }],
+        'strip-label': ['18px', { lineHeight: '24px', letterSpacing: '-0.18px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-lg-mobile': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'wordmark': ['16px', { lineHeight: '20px', letterSpacing: '0.96px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'readout-mono': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'eyebrow': ['11px', { lineHeight: '14px', letterSpacing: '1.54px', fontWeight: '500' }],
+        'tag-mono': ['11px', { lineHeight: '14px', letterSpacing: '0.88px', fontWeight: '500' }],
+        'tag-mono-mobile': ['10px', { lineHeight: '13px', letterSpacing: '0.8px', fontWeight: '500' }],
+        'numeral-mono': ['10px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'hover': '300ms',
+        'text-roll': '400ms',
+        'headline-rise': '900ms',
+        'image-mask': '1400ms',
+        'image-scale': '2000ms',
+        'boundary-draw': '800ms',
+      },
+      transitionDelay: {
+        'hover': '0ms',
+        'text-roll': '0ms',
+        'headline-rise': '150ms',
+        'image-mask': '400ms',
+        'image-scale': '400ms',
+        'boundary-draw': '1700ms',
+      },
+      transitionTimingFunction: {
+        'hover': 'ease-in-out',
+        'text-roll': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'headline-rise': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-mask': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-scale': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'boundary-draw': 'cubic-bezier(0.33, 1, 0.68, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Instrument+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+
+  <main class="max-w-[1440px] mx-auto px-unit-48 py-unit-48 flex flex-col gap-unit-64">
+
+    <!-- HEADER -->
+    <header class="pb-unit-24 border-b border-outline flex items-end justify-between">
+      <div>
+        <div class="inline-flex items-center gap-[12px] mb-unit-8">
+          <span class="w-[24px] h-[1px] bg-on-surface" aria-hidden="true"></span>
+          <span class="font-eyebrow text-eyebrow uppercase text-on-surface" data-design-text-token="eyebrow">Design System Specification</span>
+        </div>
+        <h1 class="font-display text-headline-md text-on-surface" data-design-text-token="headline-md">ROADWISE AI — Tokens, Components &amp; Motion</h1>
+      </div>
+      <span class="font-mono text-readout-mono text-on-surface-secondary tabular-nums">12-COL GRID · 8PX BASE · RADII 0 / 2 / 4</span>
+    </header>
+
+    <!-- 1. COLOUR SWATCHES WITH ROLES -->
+    <section>
+      <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">01 · Colour Palette (White-Dominant)</h2>
+      <div class="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-unit-16">
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-surface border border-outline rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#FFFFFF</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Page surface</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-surface-soft border border-outline rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#F8F8FA</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Soft surface</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-primary-tint border border-outline rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#ECF2FF</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Hover / bar track</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-primary rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#0058DD</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Primary accent</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-primary-hover rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#1968E0</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Primary hover</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-on-surface rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#364056</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Headings &amp; nav</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-on-surface-secondary rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#41537A</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Body &amp; small text</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-hairline-blue rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#6985B4</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Hairlines only</span>
+        </div>
+        <div class="flex flex-col gap-unit-8">
+          <div class="h-[56px] bg-outline rounded-none"></div>
+          <span class="font-mono text-readout-mono text-on-surface">#D8DBE3</span>
+          <span class="font-mono text-numeral-mono text-on-surface-secondary">Borders</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. TYPE SCALE -->
+    <section>
+      <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">02 · Type Scale (Instrument Sans + IBM Plex Mono)</h2>
+      <div class="border-t border-outline divide-y divide-outline">
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">Display · 52 / 56 · -0.03em</span>
+          <span class="col-span-9 font-display text-display-lg text-on-surface">Smarter roads begin</span>
+        </div>
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">H2 · 32 / 36 · -0.02em</span>
+          <span class="col-span-9 font-display text-headline-md text-on-surface">Detect. Understand. Prioritise. Verify.</span>
+        </div>
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">Body · 16 / 25 · 400</span>
+          <span class="col-span-9 font-body text-body-lg text-on-surface-secondary">ROADWISE AI helps road maintenance teams detect road damage and verify completed work.</span>
+        </div>
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">Small / Nav · 14 / 20 · 500</span>
+          <span class="col-span-9 font-label text-label-lg text-on-surface">Explore the Platform</span>
+        </div>
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">Eyebrow Mono · 11 · +0.14em</span>
+          <span class="col-span-9 font-eyebrow text-eyebrow uppercase text-on-surface">Road Maintenance Intelligence</span>
+        </div>
+        <div class="py-unit-16 grid grid-cols-12 items-baseline gap-unit-24">
+          <span class="col-span-3 font-mono text-readout-mono text-on-surface-secondary">Readout Mono · 12 / 16 · 400</span>
+          <span class="col-span-9 font-mono text-readout-mono text-on-surface-secondary tabular-nums">Potential pothole · 94% confidence</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SPACING & RADII -->
+    <section class="grid grid-cols-12 gap-unit-24">
+      <div class="col-span-8">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">03 · Spacing Scale (8px Base)</h2>
+        <div class="flex flex-wrap items-end gap-unit-24 p-unit-24 border border-outline">
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[4px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">4</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[8px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">8</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[16px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">16</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[24px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">24</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[32px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">32</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[48px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">48</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[64px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">64</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[96px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">96</span></div>
+          <div class="flex flex-col items-center gap-unit-8"><div class="w-[120px] h-[24px] bg-primary"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">120</span></div>
+        </div>
+      </div>
+
+      <div class="col-span-4">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">04 · Radii (0 / 2 / 4)</h2>
+        <div class="grid grid-cols-3 gap-unit-16 p-unit-24 border border-outline">
+          <div class="flex flex-col gap-unit-8"><div class="h-[48px] border border-on-surface rounded-none"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">0px · Photo/Mark</span></div>
+          <div class="flex flex-col gap-unit-8"><div class="h-[48px] border border-on-surface rounded-tag"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">2px · Tags</span></div>
+          <div class="flex flex-col gap-unit-8"><div class="h-[48px] border border-on-surface rounded"></div><span class="font-mono text-numeral-mono text-on-surface-secondary">4px · Buttons</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. BUTTONS (ALL STATES) + NAV STATES -->
+    <section class="grid grid-cols-12 gap-unit-24">
+      <div class="col-span-7">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">05 · Buttons &amp; Interactive States</h2>
+        <div class="p-unit-24 border border-outline flex flex-col gap-unit-24">
+          <div class="flex flex-wrap items-center gap-unit-16">
+            <div class="flex flex-col gap-[6px]">
+              <span class="font-mono text-numeral-mono text-on-surface-secondary">Rest</span>
+              <button type="button" class="h-[48px] px-unit-24 rounded bg-primary text-on-primary font-label text-label-lg inline-flex items-center gap-[8px]">
+                <span>Explore the Platform</span><span>→</span>
+              </button>
+            </div>
+            <div class="flex flex-col gap-[6px]">
+              <span class="font-mono text-numeral-mono text-on-surface-secondary">Hover (#1968E0)</span>
+              <button type="button" class="h-[48px] px-unit-24 rounded bg-primary-hover text-on-primary font-label text-label-lg inline-flex items-center gap-[8px]">
+                <span>Explore the Platform</span><span>→</span>
+              </button>
+            </div>
+            <div class="flex flex-col gap-[6px]">
+              <span class="font-mono text-numeral-mono text-on-surface-secondary">Focus (2px ring, 2px offset)</span>
+              <button type="button" class="h-[48px] px-unit-24 rounded bg-primary text-on-primary font-label text-label-lg inline-flex items-center gap-[8px] ring-2 ring-primary ring-offset-2">
+                <span>Explore the Platform</span><span>→</span>
+              </button>
+            </div>
+            <div class="flex flex-col gap-[6px]">
+              <span class="font-mono text-numeral-mono text-on-surface-secondary">Pressed</span>
+              <button type="button" class="h-[48px] px-unit-24 rounded bg-on-surface text-on-primary font-label text-label-lg inline-flex items-center gap-[8px]">
+                <span>Explore the Platform</span><span>→</span>
+              </button>
+            </div>
+            <div class="flex flex-col gap-[6px]">
+              <span class="font-mono text-numeral-mono text-on-surface-secondary">Disabled</span>
+              <button type="button" disabled class="h-[48px] px-unit-24 rounded bg-outline text-on-surface-secondary font-label text-label-lg inline-flex items-center gap-[8px] cursor-not-allowed">
+                <span>Explore the Platform</span><span>→</span>
+              </button>
+            </div>
+          </div>
+          <div class="flex items-center gap-unit-32 pt-unit-16 border-t border-outline">
+            <a href="#sign-in" class="font-label text-label-lg text-on-surface underline underline-offset-4 decoration-1">Sign In (Secondary Text Link)</a>
+            <button type="button" aria-label="Next state" class="w-[40px] h-[40px] rounded border border-outline inline-flex items-center justify-center text-on-surface hover:bg-primary-tint">→</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-span-5">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">06 · Nav States (Rest, Hover, Scrolled)</h2>
+        <div class="p-unit-24 border border-outline flex flex-col gap-unit-16">
+          <div class="flex items-center justify-between pb-unit-8 border-b border-outline">
+            <span class="font-mono text-numeral-mono text-on-surface-secondary">Rest</span>
+            <span class="inline-flex items-center gap-[8px]"><span class="font-mono text-numeral-mono text-on-surface-secondary">01</span><span class="font-label text-label-lg text-on-surface">Product</span></span>
+          </div>
+          <div class="flex items-center justify-between pb-unit-8 border-b border-outline">
+            <span class="font-mono text-numeral-mono text-on-surface-secondary">Hover (350ms roll)</span>
+            <span class="inline-flex items-center gap-[8px]"><span class="font-mono text-numeral-mono text-primary">01</span><span class="font-label text-label-lg text-on-surface">Product</span></span>
+          </div>
+          <div class="flex items-center justify-between px-unit-16 py-unit-8 bg-surface/[0.92] border border-outline">
+            <span class="font-mono text-numeral-mono text-on-surface-secondary">Scrolled (92% #FFF)</span>
+            <span class="font-mono text-numeral-mono text-on-surface">1px #D8DBE3 hairline</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. TAG / ANNOTATION COMPONENT (4 VARIANTS) + STRIP COLUMN -->
+    <section class="grid grid-cols-12 gap-unit-24">
+      <div class="col-span-8">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">07 · Annotation Tag (States 01–04)</h2>
+        <div class="grid grid-cols-2 gap-unit-16 p-unit-24 bg-surface-soft border border-outline">
+          <div class="bg-surface/[0.94] rounded-tag border-l-2 border-primary px-[12px] py-[8px] flex flex-col gap-[6px]">
+            <span class="font-mono text-tag-mono uppercase text-on-surface">01 · Potential Pothole Detected</span>
+            <div class="flex items-center gap-[8px]">
+              <span class="font-mono text-tag-mono uppercase text-on-surface-secondary">94% Confidence</span>
+              <span class="block w-[80px] h-[3px] bg-primary-tint"><span class="block h-full w-[94%] bg-primary"></span></span>
+            </div>
+          </div>
+          <div class="bg-surface/[0.94] rounded-tag border-l-2 border-primary px-[12px] py-[8px] flex flex-col gap-[6px]">
+            <span class="font-mono text-tag-mono uppercase text-on-surface">02 · Estimated Severity · Moderate</span>
+            <div class="flex items-center gap-[4px]">
+              <span class="w-[24px] h-[4px] bg-primary-tint"></span>
+              <span class="w-[24px] h-[4px] bg-primary"></span>
+              <span class="w-[24px] h-[4px] bg-primary-tint"></span>
+            </div>
+          </div>
+          <div class="bg-surface/[0.94] rounded-tag border-l-2 border-primary px-[12px] py-[8px] flex flex-col gap-[6px]">
+            <span class="font-mono text-tag-mono uppercase text-on-surface">03 · Priority Score 68 · High</span>
+            <div class="relative w-[140px] h-[4px] bg-primary-tint">
+              <span class="absolute left-[35%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+              <span class="absolute left-[60%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+              <span class="absolute left-[80%] -top-[2px] w-[1px] h-[8px] bg-hairline-blue"></span>
+              <span class="absolute left-[68%] -top-[3px] w-[4px] h-[10px] bg-primary -translate-x-1/2"></span>
+            </div>
+          </div>
+          <div class="bg-surface/[0.94] rounded-tag border-l-2 border-primary px-[12px] py-[8px] flex items-center">
+            <span class="font-mono text-tag-mono uppercase text-on-surface">04 · Awaiting Verification · Human Review</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-span-4">
+        <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">08 · Strip Column (Active / Inactive)</h2>
+        <div class="p-unit-24 border border-outline flex flex-col gap-unit-24">
+          <div class="pt-unit-16 border-t-2 border-primary">
+            <div class="font-mono text-numeral-mono text-on-surface">01</div>
+            <div class="font-display text-strip-label text-on-surface">Detect</div>
+            <div class="font-mono text-readout-mono text-on-surface-secondary">Potential pothole · 94% confidence</div>
+          </div>
+          <div class="pt-unit-16 border-t border-outline">
+            <div class="font-mono text-numeral-mono text-on-surface-secondary">02</div>
+            <div class="font-display text-strip-label text-on-surface-secondary">Understand</div>
+            <div class="font-mono text-readout-mono text-on-surface-secondary">Estimated severity · Moderate</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. MOTION TOKENS & INTERACTION RULES -->
+    <section>
+      <h2 class="font-mono text-eyebrow uppercase text-on-surface mb-unit-16">09 · Motion Tokens &amp; Interaction Rules</h2>
+      <div class="grid grid-cols-5 gap-unit-16 p-unit-24 border border-outline">
+        <div><div class="font-mono text-readout-mono text-on-surface">300ms ease-in-out</div><div class="font-mono text-numeral-mono text-on-surface-secondary">Hover, arrow swap, underline</div></div>
+        <div><div class="font-mono text-readout-mono text-on-surface">400ms</div><div class="font-mono text-numeral-mono text-on-surface-secondary">Nav text-roll &amp; tag clip</div></div>
+        <div><div class="font-mono text-readout-mono text-on-surface">900ms</div><div class="font-mono text-numeral-mono text-on-surface-secondary">Headline line rise (90ms stagger)</div></div>
+        <div><div class="font-mono text-readout-mono text-on-surface">1400ms / 2000ms</div><div class="font-mono text-numeral-mono text-on-surface-secondary">Photo inset mask / 1.10→1.0 scale</div></div>
+        <div><div class="font-mono text-readout-mono text-on-surface">cubic-bezier(0.33, 1, 0.68, 1)</div><div class="font-mono text-numeral-mono text-on-surface-secondary">Primary entrance curve; 200vh scroll pin</div></div>
+      </div>
+    </section>
+
+  </main>
+
+
+</body></html>

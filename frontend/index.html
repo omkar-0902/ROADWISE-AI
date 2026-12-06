@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" class="overflow-x-clip">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="ROADWISE AI — Intelligent Road Damage Detection, Prioritisation & Repair Verification Platform for road maintenance contractors and infrastructure maintenance companies."
+    />
+    <title>ROADWISE AI — Detect. Understand. Prioritise. Verify.</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <meta name="theme-color" content="#0058DD" />
+    <link
+      rel="preload"
+      as="image"
+      href="/images/road/rw-01-hero-wide-1280.jpg"
+      imagesrcset="/images/road/rw-01-hero-wide-640.jpg 640w, /images/road/rw-01-hero-wide-960.jpg 960w, /images/road/rw-01-hero-wide-1280.jpg 1280w, /images/road/rw-01-hero-wide-1920.jpg 1920w"
+      imagesizes="100vw"
+      fetchpriority="high"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      if (
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        'IntersectionObserver' in window &&
+        typeof Element.prototype.animate === 'function'
+      ) {
+        document.documentElement.classList.add('anim');
+        window.setTimeout(function () {
+          if (!window.__motionReady) {
+            document.documentElement.classList.remove('anim');
+          }
+        }, 3000);
+      }
+    </script>
+    <noscript>
+      <style>
+        html.anim * {
+          opacity: 1 !important;
+          transform: none !important;
+          clip-path: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:bg-surface focus:text-on-surface focus:px-4 focus:py-2 focus:rounded focus:ring-2 focus:ring-primary focus:ring-offset-2 font-label text-label-lg"
+    >
+      Skip to main content
+    </a>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

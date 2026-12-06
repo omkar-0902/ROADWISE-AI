@@ -1,0 +1,114 @@
+# ---------------------------------------------------------------
+# ROADWISE AI — root .gitignore
+# Covers Node.js / React / Vite, Python, virtualenvs, env files,
+# build outputs, caches, logs and large temporary files.
+# ---------------------------------------------------------------
+
+# ----- Secrets / environment -----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+credentials.json
+
+# ----- Node / React / Vite (frontend) -----
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.vite/
+frontend/.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+.eslintcache
+coverage/
+
+# ----- Python / backend / ML -----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.eggs/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+MANIFEST
+
+# ----- ML model weights / large artifacts (explicit decision required) -----
+# Uncomment and adapt if/when the team decides to track small configs only.
+# *.pt
+# *.pth
+# *.ckpt
+# *.h5
+# *.onnx
+# *.pkl
+# *.joblib
+ml-model/weights/
+ml-model/checkpoints/
+ml-model/runs/
+ml-model/data/
+*.bin
+
+# ----- Build / TypeScript artifacts -----
+*.tsbuildinfo
+frontend/tsconfig.tsbuildinfo
+
+# ----- Logs & temp files -----
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+
+# ----- Large / OS / editor files -----
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.idea/
+.vscode/
+*.sublime-workspace
+
+# ----- OneDrive / cloud sync noise -----
+Icon?

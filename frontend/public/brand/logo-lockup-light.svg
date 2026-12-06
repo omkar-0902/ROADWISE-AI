@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="40" viewBox="0 0 210 40" fill="none">
+  <polygon points="15.5,9 24.5,9 33,36 7,36" fill="#364056"/>
+  <rect x="19.1" y="12.5" width="1.8" height="3.5" fill="#FFFFFF"/>
+  <rect x="18.9" y="19" width="2.2" height="5.5" fill="#FFFFFF"/>
+  <rect x="18.7" y="27.5" width="2.6" height="7" fill="#FFFFFF"/>
+  <g stroke="#0058DD" stroke-width="2.5" stroke-linecap="square" fill="none">
+    <path d="M 2 11 V 2 H 11"/>
+    <path d="M 29 2 H 38 V 11"/>
+    <path d="M 2 29 V 38 H 11"/>
+    <path d="M 29 38 H 38 V 29"/>
+  </g>
+  <text x="52" y="26" font-family="Instrument Sans, sans-serif" font-size="19" font-weight="600" letter-spacing="1.5" fill="#364056">ROADWISE <tspan fill="#0058DD">AI</tspan></text>
+</svg>

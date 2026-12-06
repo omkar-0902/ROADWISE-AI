@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ROADWISE AI — Mobile 390px (Menu Open)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#FFFFFF',
+        'surface-soft': '#F8F8FA',
+        'primary-tint': '#ECF2FF',
+        'primary': '#0058DD',
+        'primary-hover': '#1968E0',
+        'on-primary': '#FFFFFF',
+        'on-surface': '#364056',
+        'on-surface-secondary': '#41537A',
+        'hairline-blue': '#6985B4',
+        'outline': '#D8DBE3',
+      },
+      borderRadius: {
+        'none': '0px',
+        'tag': '2px',
+        'DEFAULT': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit-4': '4px',
+        'unit-8': '8px',
+        'unit-16': '16px',
+        'unit-24': '24px',
+        'unit-32': '32px',
+        'unit-48': '48px',
+        'unit-64': '64px',
+        'unit-96': '96px',
+        'unit-120': '120px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'wordmark': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+        'eyebrow': ['"IBM Plex Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['52px', { lineHeight: '56px', letterSpacing: '-1.56px', fontWeight: '500' }],
+        'display-lg-tablet': ['44px', { lineHeight: '48px', letterSpacing: '-1.32px', fontWeight: '500' }],
+        'display-lg-mobile': ['34px', { lineHeight: '38px', letterSpacing: '-1.02px', fontWeight: '500' }],
+        'headline-md': ['32px', { lineHeight: '36px', letterSpacing: '-0.64px', fontWeight: '500' }],
+        'headline-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '500' }],
+        'strip-label': ['18px', { lineHeight: '24px', letterSpacing: '-0.18px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-lg-mobile': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'wordmark': ['16px', { lineHeight: '20px', letterSpacing: '0.96px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'readout-mono': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'eyebrow': ['11px', { lineHeight: '14px', letterSpacing: '1.54px', fontWeight: '500' }],
+        'tag-mono': ['11px', { lineHeight: '14px', letterSpacing: '0.88px', fontWeight: '500' }],
+        'tag-mono-mobile': ['10px', { lineHeight: '13px', letterSpacing: '0.8px', fontWeight: '500' }],
+        'numeral-mono': ['10px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'hover': '300ms',
+        'text-roll': '400ms',
+        'headline-rise': '900ms',
+        'image-mask': '1400ms',
+        'image-scale': '2000ms',
+        'boundary-draw': '800ms',
+      },
+      transitionDelay: {
+        'hover': '0ms',
+        'text-roll': '0ms',
+        'headline-rise': '150ms',
+        'image-mask': '400ms',
+        'image-scale': '400ms',
+        'boundary-draw': '1700ms',
+      },
+      transitionTimingFunction: {
+        'hover': 'ease-in-out',
+        'text-roll': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'headline-rise': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-mask': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'image-scale': 'cubic-bezier(0.33, 1, 0.68, 1)',
+        'boundary-draw': 'cubic-bezier(0.33, 1, 0.68, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Instrument+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px] flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- MOBILE MENU HEADER (60px high, wordmark left, close X icon right) -->
+  <header class="w-full h-[60px] bg-surface border-b border-outline shrink-0">
+    <div class="w-full h-full px-[20px] flex items-center justify-between">
+      <a href="#top" class="inline-flex items-center gap-[10px]">
+        <span class="w-[26px] h-[26px] border-[1.5px] border-on-surface rounded-none inline-flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg width="10" height="18" viewBox="0 0 10 18" fill="none">
+            <line x1="5" y1="1" x2="5" y2="4.5" stroke="#0058DD" stroke-width="1.5"></line>
+            <line x1="5" y1="7" x2="5" y2="11" stroke="#0058DD" stroke-width="1.5"></line>
+            <line x1="5" y1="13.5" x2="5" y2="17" stroke="#0058DD" stroke-width="1.5"></line>
+          </svg>
+        </span>
+        <span data-design-text-token="wordmark" class="font-wordmark text-wordmark text-on-surface uppercase whitespace-nowrap">ROADWISE <span class="text-primary">AI</span></span>
+      </a>
+
+      <button type="button" aria-label="Close navigation menu" class="inline-flex items-center justify-center w-[40px] h-[40px] text-on-surface">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <line x1="2" y1="2" x2="16" y2="16" stroke="currentColor" stroke-width="1.5"></line>
+          <line x1="16" y1="2" x2="2" y2="16" stroke="currentColor" stroke-width="1.5"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- FULL-SCREEN WHITE MENU LINKS (28px with mono numerals) -->
+  <nav aria-label="Mobile Navigation" class="flex-1 px-[20px] pt-unit-48 flex flex-col gap-unit-24">
+    <a href="#product" class="inline-flex items-baseline gap-unit-16 py-unit-8 border-b border-outline">
+      <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">01</span>
+      <span class="font-display text-headline-md-mobile text-on-surface" data-design-text-token="headline-md-mobile">Product</span>
+    </a>
+    <a href="#how-it-works" class="inline-flex items-baseline gap-unit-16 py-unit-8 border-b border-outline">
+      <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">02</span>
+      <span class="font-display text-headline-md-mobile text-on-surface" data-design-text-token="headline-md-mobile">How It Works</span>
+    </a>
+    <a href="#capabilities" class="inline-flex items-baseline gap-unit-16 py-unit-8 border-b border-outline">
+      <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">03</span>
+      <span class="font-display text-headline-md-mobile text-on-surface" data-design-text-token="headline-md-mobile">Capabilities</span>
+    </a>
+    <a href="#about" class="inline-flex items-baseline gap-unit-16 py-unit-8 border-b border-outline">
+      <span class="font-mono text-numeral-mono text-on-surface-secondary" data-design-text-token="numeral-mono">04</span>
+      <span class="font-display text-headline-md-mobile text-on-surface" data-design-text-token="headline-md-mobile">About</span>
+    </a>
+  </nav>
+
+  <!-- PINNED BOTTOM ACTIONS: Sign In + Get Started -->
+  <footer class="px-[20px] pb-unit-32 pt-unit-24 flex flex-col items-center gap-unit-16 border-t border-outline">
+    <button type="button" class="w-full h-[52px] px-unit-24 rounded bg-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-[10px] hover:bg-primary-hover transition-colors duration-hover">
+      <span data-design-text-token="label-lg">Get Started</span>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7H11.5M11.5 7L7.5 3M11.5 7L7.5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"></path></svg>
+    </button>
+    <a href="#sign-in" class="font-label text-label-lg text-on-surface underline underline-offset-4 decoration-1 py-unit-4" data-design-text-token="label-lg">Sign In</a>
+  </footer>
+
+
+</body></html>
