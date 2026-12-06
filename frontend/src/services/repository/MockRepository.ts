@@ -1,14 +1,17 @@
-import { hasPermission } from '../../auth/rbac';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { computePriorityScore } from '../../domain/priority';
 import { isRecurrenceMatch } from '../../domain/recurrence';
 import { isInspectionOverdue, validateTransition } from '../../domain/stateMachine';
 import type {
   ActivityEvent,
+  AnalyticsSummary,
+  AuthSession,
   Crew,
   Detection,
   DetectionRun,
   Inspection,
   InspectionAssignment,
+  InspectionMapMarker,
   Invitation,
   NormalizedBbox,
   Notification,
@@ -30,6 +33,7 @@ import {
   type InspectionEnriched,
   type InspectionListFilters,
   type RequestContext,
+  type UploadedImageResult,
 } from './DataRepository';
 import { buildSeedDatabase, type SeedDatabase } from './seedData';
 
@@ -229,6 +233,82 @@ export class MockRepository implements DataRepository {
     }
   }
 
+  async login(email: string, _password: string): Promise<AuthSession> {
+    const clean = email.trim().toLowerCase();
+    const user = this.db.users.find((u) => u.email.toLowerCase() === clean && u.status === 'active');
+    if (!user) {
+      throw new RepositoryError('UNAUTHORIZED', 401, 'Invalid email or password.');
+    }
+    const org = this.db.organisations.find((o) => o.id === user.organisationId);
+    if (!org) {
+      throw new RepositoryError('NOT_FOUND', 404, 'Organisation not found.');
+    }
+    return {
+      user: { ...user },
+      organisation: { ...org },
+      accessToken: `mock-token-${user.id}`,
+      isDemoMode: true,
+    };
+  }
+
+  async registerWorkspace(input: {
+    organisationName: string;
+    region: string;
+    adminName: string;
+    adminEmail: string;
+    password: string;
+  }): Promise<AuthSession> {
+    const { organisation, user } = await this.createWorkspace(input);
+    return {
+      user,
+      organisation,
+      accessToken: `mock-token-${user.id}`,
+      isDemoMode: true,
+    };
+  }
+
+  async acceptInvite(input: {
+    token: string;
+    name: string;
+    password: string;
+  }): Promise<AuthSession> {
+    const inv = this.db.invitations.find((i) => i.token === input.token && !i.acceptedAt);
+    if (!inv) {
+      throw new RepositoryError('NOT_FOUND', 404, 'Invitation token not found.');
+    }
+    const org = this.db.organisations.find((o) => o.id === inv.organisationId)!;
+    const initials = input.name
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+      .slice(0, 2);
+    const user: User = {
+      id: uid('usr'),
+      organisationId: org.id,
+      name: input.name.trim(),
+      email: inv.email.toLowerCase(),
+      role: inv.role,
+      status: 'active',
+      lastActiveAt: new Date().toISOString(),
+      avatarInitials: initials || 'U',
+      isSample: false,
+    };
+    inv.acceptedAt = new Date().toISOString();
+    this.db.users.push(user);
+    this.save();
+    return { user, organisation: org, accessToken: `mock-token-${user.id}`, isDemoMode: true };
+  }
+
+  async restoreSession(token: string): Promise<AuthSession> {
+    const userId = token.replace(/^mock-token-/, '');
+    const user = this.db.users.find((u) => u.id === userId && u.status === 'active');
+    if (!user) throw new RepositoryError('UNAUTHORIZED', 401, 'Session expired.');
+    const org = this.db.organisations.find((o) => o.id === user.organisationId);
+    if (!org) throw new RepositoryError('NOT_FOUND', 404, 'Organisation not found.');
+    return { user: { ...user }, organisation: { ...org }, accessToken: token, isDemoMode: true };
+  }
+
   async listDemoOrganisations(): Promise<Organisation[]> {
     return [...this.db.organisations];
   }
@@ -282,10 +362,10 @@ export class MockRepository implements DataRepository {
       organisationId: org.id,
       name: input.adminName.trim(),
       email: input.adminEmail.trim(),
-      role: 'administrator',
+      role: 'owner',
       status: 'active',
       lastActiveAt: new Date().toISOString(),
-      avatarInitials: initials || 'AD',
+      avatarInitials: initials || 'OW',
       isSample: false,
     };
     this.db.organisations.push(org);
@@ -306,15 +386,16 @@ export class MockRepository implements DataRepository {
       .filter((c) => c.organisationId === ctx.organisationId && c.memberIds.includes(ctx.userId))
       .map((c) => c.id);
 
-    const scoped =
-      ctx.role === 'administrator'
-        ? orgItems
-        : orgItems.filter((i) => {
-            if (i.submittedBy === ctx.userId) return true;
-            if (i.status === 'Awaiting Verification') return true;
-            const task = this.db.repairTasks.find((t) => t.inspectionId === i.id);
-            return Boolean(task && userCrews.includes(task.crewId));
-          });
+    const scoped = isManagementRole(ctx.role)
+      ? orgItems
+      : orgItems.filter((i) => {
+          if (i.submittedBy === ctx.userId) return true;
+          if (ctx.role === 'verification_officer' && ['Awaiting Verification', 'Verified', 'Needs Rework'].includes(i.status)) {
+            return true;
+          }
+          const task = this.db.repairTasks.find((t) => t.inspectionId === i.id);
+          return Boolean(task && userCrews.includes(task.crewId));
+        });
 
     let enriched = scoped.map((i) => this.enrichInspection(i));
 
@@ -334,6 +415,11 @@ export class MockRepository implements DataRepository {
     if (filters.priorityBand && filters.priorityBand !== 'ALL') {
       enriched = enriched.filter((e) => e.priority?.band === filters.priorityBand);
     }
+    if (filters.severity && filters.severity !== 'ALL') {
+      enriched = enriched.filter(
+        (e) => (e.inspection.severity ?? e.inspection.aiSuggestedSeverity) === filters.severity
+      );
+    }
     if (filters.roadId && filters.roadId !== 'ALL') {
       enriched = enriched.filter((e) => e.inspection.roadId === filters.roadId);
     }
@@ -351,6 +437,7 @@ export class MockRepository implements DataRepository {
 
     const sortBy = filters.sortBy ?? 'submittedAt';
     const dir = filters.sortDir === 'asc' ? 1 : -1;
+    const sevRank: Record<string, number> = { Low: 1, Moderate: 2, High: 3 };
     enriched.sort((a, b) => {
       if (sortBy === 'priorityScore') {
         return ((a.priority?.score ?? 0) - (b.priority?.score ?? 0)) * dir;
@@ -360,6 +447,14 @@ export class MockRepository implements DataRepository {
       }
       if (sortBy === 'status') {
         return a.inspection.status.localeCompare(b.inspection.status) * dir;
+      }
+      if (sortBy === 'inspectionDate') {
+        return a.inspection.inspectionDate.localeCompare(b.inspection.inspectionDate) * dir;
+      }
+      if (sortBy === 'severity') {
+        const ra = sevRank[a.inspection.severity ?? ''] ?? 0;
+        const rb = sevRank[b.inspection.severity ?? ''] ?? 0;
+        return (ra - rb) * dir;
       }
       return a.inspection.submittedAt.localeCompare(b.inspection.submittedAt) * dir;
     });
@@ -373,6 +468,42 @@ export class MockRepository implements DataRepository {
       page,
       pageSize,
     };
+  }
+
+  async uploadImage(_ctx: RequestContext, file: File): Promise<UploadedImageResult> {
+    const url = URL.createObjectURL(file);
+    return {
+      imageUrl: url,
+      filename: file.name,
+      contentType: file.type || 'image/jpeg',
+      sizeBytes: file.size,
+      imageWidth: 1280,
+      imageHeight: 720,
+    };
+  }
+
+  async listMapMarkers(
+    ctx: RequestContext,
+    filters: Omit<InspectionListFilters, 'page' | 'pageSize' | 'sortBy' | 'sortDir'> = {}
+  ): Promise<InspectionMapMarker[]> {
+    const res = await this.listInspections(ctx, { ...filters, page: 1, pageSize: 500 });
+    return res.items.map((d) => ({
+      id: d.inspection.id,
+      code: d.inspection.code,
+      latitude: d.inspection.latitude,
+      longitude: d.inspection.longitude,
+      priorityScore: d.priority?.score ?? 0,
+      priorityBand: d.priority?.band ?? 'Low',
+      status: d.inspection.status,
+      severity: d.inspection.severity,
+      aiSuggestedSeverity: d.inspection.aiSuggestedSeverity,
+      roadId: d.road.id,
+      roadCode: d.road.code,
+      roadName: d.road.name,
+      responsibilityType: d.road.responsibilityType,
+      isRepairEligible: d.road.responsibilityType !== 'external',
+      isOverdue: d.isOverdue,
+    }));
   }
 
   async getInspection(ctx: RequestContext, inspectionId: string): Promise<InspectionEnriched> {
@@ -466,33 +597,23 @@ export class MockRepository implements DataRepository {
     return this.enrichInspection(ins);
   }
 
-  async closeInspection(
-    ctx: RequestContext,
-    inspectionId: string,
-    reason: string
-  ): Promise<InspectionEnriched> {
+  async runServerDetection(ctx: RequestContext, inspectionId: string): Promise<InspectionEnriched> {
     const ins = this.db.inspections.find(
       (i) => i.id === inspectionId && i.organisationId === ctx.organisationId
     );
     if (!ins) throw new RepositoryError('NOT_FOUND', 404, 'Inspection not found.');
-
-    const check = validateTransition(ins.status, 'Closed', { role: ctx.role, reason });
-    if (!check.allowed) throw new RepositoryError('VALIDATION', 400, check.error!);
-
-    const prev = ins.status;
-    ins.status = 'Closed';
-    ins.closedReason = reason.trim();
-    this.logActivity(ctx, {
-      entityType: 'inspection',
-      entityId: ins.id,
-      action: 'Closed inspection',
-      fromStatus: prev,
-      toStatus: 'Closed',
-      reason: ins.closedReason,
-      summary: `Closed ${ins.code}: ${ins.closedReason}`,
-    });
-    this.save();
-    return this.enrichInspection(ins);
+    return this.saveDetectionRun(
+      ctx,
+      inspectionId,
+      {
+        provider: 'mock',
+        modelName: 'Placeholder provider',
+        modelVersion: '0.0-mock',
+        status: 'completed',
+        durationMs: 420,
+      },
+      [{ classLabel: 'pothole', confidence: 0.85, bbox: { x: 0.25, y: 0.4, w: 0.2, h: 0.18 } }]
+    );
   }
 
   async updateReviewInputs(
@@ -629,7 +750,8 @@ export class MockRepository implements DataRepository {
     ctx: RequestContext,
     inspectionId: string,
     bbox: NormalizedBbox,
-    classLabel = 'pothole'
+    classLabel = 'pothole',
+    severity: Severity | null = null
   ): Promise<Detection> {
     this.requirePermission(ctx, 'detection.review');
     const ins = this.db.inspections.find(
@@ -644,6 +766,8 @@ export class MockRepository implements DataRepository {
       source: 'reviewer',
       classLabel,
       confidence: null,
+      areaPercent: Number((bbox.w * bbox.h * 100).toFixed(2)),
+      severity,
       bbox,
       reviewStatus: 'confirmed',
       reviewedBy: ctx.userId,
@@ -659,7 +783,7 @@ export class MockRepository implements DataRepository {
     const items = this.db.inspectionAssignments.filter(
       (a) => a.organisationId === ctx.organisationId
     );
-    if (ctx.role === 'administrator') return items;
+    if (isManagementRole(ctx.role)) return items;
     return items.filter((a) => a.assigneeId === ctx.userId);
   }
 
@@ -1063,18 +1187,18 @@ export class MockRepository implements DataRepository {
     );
     if (!target) throw new RepositoryError('NOT_FOUND', 404, 'Member not found.');
 
-    if (target.role === 'administrator' && role !== 'administrator') {
-      const activeAdmins = this.db.users.filter(
+    if (target.role === 'owner' && role !== 'owner') {
+      const activeOwners = this.db.users.filter(
         (u) =>
           u.organisationId === ctx.organisationId &&
-          u.role === 'administrator' &&
+          u.role === 'owner' &&
           u.status === 'active'
       );
-      if (activeAdmins.length <= 1) {
+      if (activeOwners.length <= 1) {
         throw new RepositoryError(
           'CONFLICT',
           409,
-          'Cannot demote the last active Administrator in the organisation.'
+          'Cannot demote the last active Owner in the organisation.'
         );
       }
     }
@@ -1094,18 +1218,18 @@ export class MockRepository implements DataRepository {
     );
     if (!target) throw new RepositoryError('NOT_FOUND', 404, 'Member not found.');
 
-    if (target.role === 'administrator' && status === 'deactivated') {
-      const activeAdmins = this.db.users.filter(
+    if (target.role === 'owner' && status === 'deactivated') {
+      const activeOwners = this.db.users.filter(
         (u) =>
           u.organisationId === ctx.organisationId &&
-          u.role === 'administrator' &&
+          u.role === 'owner' &&
           u.status === 'active'
       );
-      if (activeAdmins.length <= 1) {
+      if (activeOwners.length <= 1) {
         throw new RepositoryError(
           'CONFLICT',
           409,
-          'Cannot deactivate the last active Administrator in the organisation.'
+          'Cannot deactivate the last active Owner in the organisation.'
         );
       }
     }
@@ -1118,7 +1242,7 @@ export class MockRepository implements DataRepository {
     ctx: RequestContext,
     input: { id?: string; name: string; memberIds: string[] }
   ): Promise<Crew> {
-    this.requirePermission(ctx, 'team.manage_members');
+    this.requirePermission(ctx, 'team.manage_crews');
     if (input.id) {
       const existing = this.db.crews.find(
         (c) => c.id === input.id && c.organisationId === ctx.organisationId
@@ -1140,6 +1264,86 @@ export class MockRepository implements DataRepository {
     this.db.crews.push(created);
     this.save();
     return created;
+  }
+
+  async getAnalyticsSummary(ctx: RequestContext): Promise<AnalyticsSummary> {
+    this.requirePermission(ctx, 'analytics.view');
+    const res = await this.listInspections(ctx, { pageSize: 500 });
+    const items = res.items;
+    const byStatus: Record<string, number> = {};
+    const byPriorityBand: Record<string, number> = {};
+    const byVerificationOutcome: Record<string, number> = {};
+    const byDetectionReviewStatus: Record<string, number> = {};
+
+    for (const item of items) {
+      byStatus[item.inspection.status] = (byStatus[item.inspection.status] ?? 0) + 1;
+      const band = item.priority?.band ?? 'Low';
+      byPriorityBand[band] = (byPriorityBand[band] ?? 0) + 1;
+      for (const dec of item.verificationDecisions) {
+        byVerificationOutcome[dec.outcome] = (byVerificationOutcome[dec.outcome] ?? 0) + 1;
+      }
+      for (const det of item.detections) {
+        byDetectionReviewStatus[det.reviewStatus] =
+          (byDetectionReviewStatus[det.reviewStatus] ?? 0) + 1;
+      }
+    }
+
+    const flags = this.db.recurrenceFlags.filter((f) => f.organisationId === ctx.organisationId);
+    const pendingRec = flags.filter((f) => f.status === 'pending').length;
+    const confirmedRec = flags.filter((f) => f.status === 'confirmed').length;
+
+    return {
+      orgId: ctx.organisationId,
+      totalInspections: items.length,
+      byStatus,
+      byPriorityBand,
+      byVerificationOutcome,
+      byDetectionReviewStatus,
+      highOrCriticalCount: (byPriorityBand.High ?? 0) + (byPriorityBand.Critical ?? 0),
+      pendingRepairsCount: items.filter((i) =>
+        ['Assigned', 'In Progress', 'Needs Rework', 'Reopened'].includes(i.inspection.status)
+      ).length,
+      overdueRepairsCount: items.filter((i) => i.isOverdue).length,
+      awaitingVerificationCount: byStatus['Awaiting Verification'] ?? 0,
+      verifiedCount: byStatus.Verified ?? 0,
+      pendingRecurrenceFlags: pendingRec,
+      confirmedRecurrenceFlags: confirmedRec,
+      possibleRecurrenceCases: pendingRec + confirmedRec,
+    };
+  }
+
+  async exportInspectionsCsv(ctx: RequestContext): Promise<string> {
+    this.requirePermission(ctx, 'reports.export');
+    const res = await this.listInspections(ctx, { pageSize: 500 });
+    const header = [
+      'Inspection Code',
+      'Road Code',
+      'Road Name',
+      'Responsibility',
+      'Status',
+      'Severity (Human)',
+      'Priority Score',
+      'Priority Band',
+      'Inspection Date',
+      'Repair Due Date',
+      'Overdue',
+    ].join(',');
+    const rows = res.items.map((r) =>
+      [
+        r.inspection.code,
+        r.road.code,
+        `"${r.road.name.replace(/"/g, '""')}"`,
+        r.road.responsibilityType,
+        r.inspection.status,
+        r.inspection.severity ?? '',
+        r.priority?.score ?? 0,
+        r.priority?.band ?? 'Low',
+        r.inspection.inspectionDate,
+        r.repairTask?.dueDate ?? '',
+        r.isOverdue ? 'Yes' : 'No',
+      ].join(',')
+    );
+    return [header, ...rows].join('\n');
   }
 
   async listActivity(ctx: RequestContext, entityId?: string): Promise<ActivityEvent[]> {
