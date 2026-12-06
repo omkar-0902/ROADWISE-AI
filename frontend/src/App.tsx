@@ -1,54 +1,110 @@
-import React, { useState } from 'react';
-import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { ProblemSection } from './components/sections/ProblemSection';
-import { HowItWorksSection } from './components/sections/HowItWorksSection';
-import { RecurrenceSection } from './components/sections/RecurrenceSection';
-import { FinalCtaSection } from './components/sections/FinalCtaSection';
-import { FooterSection } from './components/sections/FooterSection';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthContext';
+import { AppShell } from './components/app/AppShell';
+import { RoleGuard } from './components/app/RoleGuard';
+import { ToastProvider } from './components/app/Toast';
+import { LandingPage } from './pages/LandingPage';
+import { SignInPage } from './pages/SignInPage';
+import { GetStartedPage } from './pages/GetStartedPage';
+import { OverviewPage } from './pages/app/OverviewPage';
+
+const InspectionsListPage = lazy(() =>
+  import('./pages/app/InspectionsListPage').then((m) => ({ default: m.InspectionsListPage }))
+);
+const InspectionDetailPage = lazy(() =>
+  import('./pages/app/InspectionDetailPage').then((m) => ({ default: m.InspectionDetailPage }))
+);
+const NewInspectionPage = lazy(() =>
+  import('./pages/app/NewInspectionPage').then((m) => ({ default: m.NewInspectionPage }))
+);
+const DetectionWorkspacePage = lazy(() =>
+  import('./pages/app/DetectionWorkspacePage').then((m) => ({
+    default: m.DetectionWorkspacePage,
+  }))
+);
+const RoadMapPage = lazy(() =>
+  import('./pages/app/RoadMapPage').then((m) => ({ default: m.RoadMapPage }))
+);
+const RepairsPage = lazy(() =>
+  import('./pages/app/RepairsPage').then((m) => ({ default: m.RepairsPage }))
+);
+const VerificationPage = lazy(() =>
+  import('./pages/app/VerificationPage').then((m) => ({ default: m.VerificationPage }))
+);
+const RecurrencePage = lazy(() =>
+  import('./pages/app/RecurrencePage').then((m) => ({ default: m.RecurrencePage }))
+);
+const AnalyticsPage = lazy(() =>
+  import('./pages/app/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
+);
+const TeamPage = lazy(() =>
+  import('./pages/app/TeamPage').then((m) => ({ default: m.TeamPage }))
+);
+const RoadsPage = lazy(() =>
+  import('./pages/app/RoadsPage').then((m) => ({ default: m.RoadsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/app/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+const LazyFallback = (
+  <div className="p-[24px] space-y-[12px]">
+    <div className="h-[24px] w-[200px] app-skeleton rounded-tag" />
+    <div className="h-[140px] w-full app-skeleton rounded-tag" />
+  </div>
+);
 
 export const App: React.FC = () => {
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const handleAction = (action: 'sign-in' | 'get-started') => {
-    setNotice(
-      action === 'sign-in'
-        ? 'Workspace sign-in is outside this pre-login landing page preview.'
-        : 'Workspace onboarding is outside this pre-login landing page preview.'
-    );
-  };
-
   return (
-    <div className="min-h-screen bg-surface text-on-surface">
-      <Navbar onAction={handleAction} />
+    <BrowserRouter>
+      <AuthProvider>
+        <ToastProvider>
+          <Suspense fallback={LazyFallback}>
+            <Routes>
+              {/* Pre-login landing page (untouched visuals & Lenis motion) */}
+              <Route path="/" element={<LandingPage />} />
 
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-unit-24 right-unit-24 z-50 max-w-[360px] bg-surface border border-outline border-l-2 border-l-primary px-unit-16 py-[12px] rounded-tag flex items-start justify-between gap-unit-16"
-        >
-          <span className="type-mono-readout text-on-surface">{notice}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss notice"
-            className="type-mono-caption text-on-surface-secondary hover:text-on-surface shrink-0"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+              {/* Auth & Onboarding */}
+              <Route path="/sign-in" element={<SignInPage />} />
+              <Route path="/get-started" element={<GetStartedPage />} />
 
-      <main id="main-content" className="overflow-x-clip">
-        <Hero onAction={handleAction} />
-        <ProblemSection />
-        <HowItWorksSection />
-        <RecurrenceSection />
-        <FinalCtaSection onAction={handleAction} />
-      </main>
+              {/* Authenticated Post-Login Application */}
+              <Route
+                path="/app"
+                element={
+                  <RoleGuard>
+                    <AppShell />
+                  </RoleGuard>
+                }
+              >
+                <Route index element={<Navigate to="/app/overview" replace />} />
+                <Route path="overview" element={<OverviewPage />} />
+                <Route path="inspections" element={<InspectionsListPage />} />
+                <Route path="inspections/new" element={<NewInspectionPage />} />
+                <Route path="inspections/:id" element={<InspectionDetailPage />} />
+                <Route path="detection" element={<DetectionWorkspacePage />} />
+                <Route path="detection/:id" element={<DetectionWorkspacePage />} />
+                <Route path="map" element={<RoadMapPage />} />
+                <Route path="repairs" element={<RepairsPage />} />
+                <Route path="repairs/:id" element={<RepairsPage />} />
+                <Route path="verification" element={<VerificationPage />} />
+                <Route path="verification/:id" element={<VerificationPage />} />
+                <Route path="recurrence" element={<RecurrencePage />} />
+                <Route path="recurrence/:id" element={<RecurrencePage />} />
+                <Route path="analytics" element={<AnalyticsPage />} />
+                <Route path="team" element={<TeamPage />} />
+                <Route path="roads" element={<RoadsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+              </Route>
 
-      <FooterSection onAction={handleAction} />
-    </div>
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ToastProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 };
 

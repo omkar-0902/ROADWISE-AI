@@ -164,6 +164,22 @@ class MotionEngine {
     this.lenis = null;
   }
 
+  /**
+   * Ensures Lenis smooth scroll and the landing rAF loop never run on post-login routes.
+   */
+  disableForAppRoutes(): void {
+    this.destroyLenis();
+    this.stopLoop();
+    document.body.style.overflow = '';
+    document.documentElement.classList.remove('lenis', 'lenis-smooth', 'lenis-stopped');
+  }
+
+  enableForLanding(): void {
+    if (!this.initialized) return;
+    this.updatePreferences();
+    this.startLoop();
+  }
+
   private startLoop(): void {
     if (this.rafId !== null || document.hidden) return;
     const tick = (now: number) => {
