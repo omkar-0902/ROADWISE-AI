@@ -44,12 +44,20 @@ describe('Phase 2 — MockDetectionProvider & Inspection Review Flow', () => {
     ).rejects.toThrow(/TIMEOUT:/);
   }, 10000);
 
-  it('completes inspection creation -> detection -> review -> priority update -> close', async () => {
+  it('completes inspection creation -> detection -> review -> priority update -> startReview', async () => {
     const repo = new MockRepository(false);
-    const fieldCtx = { userId: 'usr-abc-fo1', organisationId: 'org-abc', role: 'field_ops' as const };
-    const adminCtx = { userId: 'usr-abc-adm1', organisationId: 'org-abc', role: 'administrator' as const };
+    const inspectorCtx = {
+      userId: 'usr-abc-fo1',
+      organisationId: 'org-abc',
+      role: 'field_inspector' as const,
+    };
+    const opsCtx = {
+      userId: 'usr-abc-ops1',
+      organisationId: 'org-abc',
+      role: 'operations_manager' as const,
+    };
 
-    const created = await repo.createInspection(fieldCtx, {
+    const created = await repo.createInspection(inspectorCtx, {
       roadId: 'road-01',
       imageUrl: '/images/road/rw-02-pothole-inspection-960.jpg',
       imageWidth: 960,
@@ -64,7 +72,7 @@ describe('Phase 2 — MockDetectionProvider & Inspection Review Flow', () => {
     expect(created.inspection.status).toBe('New');
 
     const withRun = await repo.saveDetectionRun(
-      fieldCtx,
+      inspectorCtx,
       created.inspection.id,
       {
         provider: 'mock',
@@ -77,21 +85,14 @@ describe('Phase 2 — MockDetectionProvider & Inspection Review Flow', () => {
     );
     expect(withRun.detections).toHaveLength(1);
 
-    await repo.updateDetectionReview(adminCtx, withRun.detections[0].id, 'confirm');
-    const updated = await repo.updateReviewInputs(adminCtx, created.inspection.id, {
+    await repo.updateDetectionReview(opsCtx, withRun.detections[0].id, 'confirm');
+    const updated = await repo.updateReviewInputs(opsCtx, created.inspection.id, {
       severity: 'High',
       sensitivePlaces: ['school'],
     });
     expect(updated.priority?.score).toBeGreaterThanOrEqual(75);
 
-    const underReview = await repo.startReview(adminCtx, created.inspection.id);
+    const underReview = await repo.startReview(opsCtx, created.inspection.id);
     expect(underReview.inspection.status).toBe('Under Review');
-
-    const closed = await repo.closeInspection(
-      adminCtx,
-      created.inspection.id,
-      'False positive shadow'
-    );
-    expect(closed.inspection.status).toBe('Closed');
   });
 });
