@@ -27,6 +27,7 @@ from app.schemas.repairs import (
     RepairTaskOut,
 )
 from app.services.audit import create_notification, log_activity
+from app.services.signed_urls import sign_image_url, sign_image_urls, strip_upload_signature
 from app.services.state_machine import (
     TransitionContext,
     is_inspection_overdue,
@@ -93,11 +94,17 @@ def get_repair_evidence(
     if not has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
         if task.crew_id not in _user_crew_ids(db, current_user):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
-    return (
+    ev = (
         db.query(RepairEvidence)
         .filter(RepairEvidence.org_id == current_user.org_id, RepairEvidence.repair_task_id == task.id)
         .first()
     )
+    if ev is None:
+        return None
+    out = RepairEvidenceOut.model_validate(ev)
+    out.before_image_url = sign_image_url(out.before_image_url, current_user.org_id) or out.before_image_url
+    out.after_image_urls = sign_image_urls(list(out.after_image_urls or []), current_user.org_id)
+    return out
 
 
 @router.post("/inspections/{inspection_id}/assign-repair", response_model=InspectionDetailOut)
@@ -250,7 +257,11 @@ def update_repair_progress(
         .first()
     )
     if payload.after_image_urls is not None or payload.notes is not None:
-        cleaned_urls = [u.strip() for u in (payload.after_image_urls or []) if u.strip()]
+        cleaned_urls = [
+            strip_upload_signature(u.strip())
+            for u in (payload.after_image_urls or [])
+            if u.strip()
+        ]
         if evidence is None:
             evidence = RepairEvidence(
                 org_id=current_user.org_id,

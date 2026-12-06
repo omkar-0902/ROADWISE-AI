@@ -18,6 +18,7 @@ from app.models.domain import (
 from app.schemas.repairs import RecurrenceFlagOut, RecurrenceReviewRequest
 from app.services.audit import log_activity
 from app.services.priority import recompute_priority_snapshot
+from app.services.signed_urls import sign_image_urls
 
 
 router = APIRouter(prefix="/recurrence", tags=["recurrence"])
@@ -55,7 +56,11 @@ def _enrich_recurrence_flag(db: Session, flag: RecurrenceFlag) -> RecurrenceFlag
     out.prior_inspection_date = prior_insp.inspection_date if prior_insp else None
     out.prior_repair_status = prior_task.status if prior_task else None
     out.prior_repair_due_date = prior_task.due_date if prior_task else None
-    out.prior_after_image_urls = list(prior_evidence.after_image_urls or []) if prior_evidence else []
+    out.prior_after_image_urls = (
+        sign_image_urls(list(prior_evidence.after_image_urls or []), flag.org_id)
+        if prior_evidence
+        else []
+    )
     out.road_code = road.code if road else None
     out.road_name = road.name if road else None
     return out

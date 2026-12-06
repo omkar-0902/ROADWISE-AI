@@ -48,6 +48,7 @@ from app.services.ai_detector import run_pothole_detection
 from app.services.audit import create_notification, log_activity
 from app.services.priority import recompute_priority_snapshot
 from app.services.recurrence import detect_recurrence_for_inspection
+from app.services.signed_urls import sign_image_url, sign_image_urls, strip_upload_signature
 from app.services.state_machine import (
     TransitionContext,
     is_inspection_overdue,
@@ -71,10 +72,11 @@ NO_DETECTION_MESSAGE = (
 
 def resolve_local_upload_path(image_url: str, org_id: str) -> Optional[Path]:
     """Resolve an uploaded `/uploads/{org_id}/...` URL to a local file inside the org directory."""
+    clean_url = strip_upload_signature(image_url)
     prefix = f"/uploads/{org_id}/"
-    if not image_url.startswith(prefix):
+    if not clean_url.startswith(prefix):
         return None
-    rel_name = Path(image_url[len(prefix) :]).name
+    rel_name = Path(clean_url[len(prefix) :]).name
     candidate = get_settings().upload_path / org_id / rel_name
     return candidate if candidate.is_file() else None
 
@@ -181,24 +183,47 @@ def build_inspection_detail(db: Session, inspection: Inspection) -> InspectionDe
     overdue = is_inspection_overdue(inspection.status, repair_task.due_date if repair_task else None)
 
     latest_run_out = DetectionRunOut.model_validate(latest_run) if latest_run else None
-    if latest_run_out is not None and latest_run_out.status == "completed_empty":
-        latest_run_out.no_detection_message = NO_DETECTION_MESSAGE
+    if latest_run_out is not None:
+        if latest_run_out.status == "completed_empty":
+            latest_run_out.no_detection_message = NO_DETECTION_MESSAGE
+        latest_run_out.annotated_image_url = sign_image_url(
+            latest_run_out.annotated_image_url, inspection.org_id
+        )
 
     repair_task_out = None
     if repair_task is not None:
         repair_task_out = RepairTaskOut.model_validate(repair_task)
         repair_task_out.is_overdue = overdue
 
+    evidence_out = None
+    if evidence is not None:
+        evidence_out = RepairEvidenceOut.model_validate(evidence)
+        evidence_out.before_image_url = (
+            sign_image_url(evidence_out.before_image_url, inspection.org_id)
+            or evidence_out.before_image_url
+        )
+        evidence_out.after_image_urls = sign_image_urls(
+            list(evidence_out.after_image_urls or []), inspection.org_id
+        )
+
+    inspection_out = InspectionOut.model_validate(inspection)
+    inspection_out.image_url = (
+        sign_image_url(inspection_out.image_url, inspection.org_id) or inspection_out.image_url
+    )
+    inspection_out.thumbnail_url = sign_image_url(
+        inspection_out.thumbnail_url, inspection.org_id
+    )
+
     road_out = RoadOut.model_validate(road)
     return InspectionDetailOut(
-        inspection=InspectionOut.model_validate(inspection),
+        inspection=inspection_out,
         road=road_out,
         is_repair_eligible=road_out.responsibility_type in ("client_owned", "contract"),
         priority=PrioritySnapshotOut.model_validate(priority) if priority else None,
         latest_run=latest_run_out,
         detections=[DetectionOut.model_validate(d) for d in detections],
         repair_task=repair_task_out,
-        evidence=RepairEvidenceOut.model_validate(evidence) if evidence else None,
+        evidence=evidence_out,
         verification_decisions=[VerificationDecisionOut.model_validate(v) for v in decisions],
         is_overdue=overdue,
     )
@@ -331,8 +356,9 @@ async def upload_inspection_image(
     dest = org_dir / filename
     dest.write_bytes(raw_bytes)
 
+    raw_image_url = f"/uploads/{current_user.org_id}/{filename}"
     return UploadImageResponse(
-        image_url=f"/uploads/{current_user.org_id}/{filename}",
+        image_url=sign_image_url(raw_image_url, current_user.org_id) or raw_image_url,
         filename=filename,
         content_type=content_type or f"image/{ext.lstrip('.')}",
         size_bytes=len(raw_bytes),
@@ -531,8 +557,10 @@ def create_inspection(
     inspection = Inspection(
         org_id=current_user.org_id,
         code=code,
-        image_url=payload.image_url,
-        thumbnail_url=payload.thumbnail_url,
+        image_url=strip_upload_signature(payload.image_url),
+        thumbnail_url=(
+            strip_upload_signature(payload.thumbnail_url) if payload.thumbnail_url else None
+        ),
         image_width=payload.image_width,
         image_height=payload.image_height,
         latitude=payload.latitude,

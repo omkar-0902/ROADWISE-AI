@@ -72,8 +72,8 @@ Authorization: Bearer <access_token>
 - **Errors:** `400 {"detail": "..."}` for invalid/unsupported files; `503 {"detail": "model not loaded"}` if model is unavailable.
 
 ### `GET /uploads/{org_id}/{filename}` and `GET /api/v1/uploads/{org_id}/{filename}`
-- **Allowed roles:** Any authenticated active user whose `org_id` matches `{org_id}` (`404` for cross-org).
-- **Response (`200`):** Binary image stream (`image/jpeg`, `image/png`, `image/webp`) for uploaded inspection photos, after-repair photos, and OpenCV-annotated detection images.
+- **Allowed roles:** Any authenticated active user whose `org_id` matches `{org_id}` (`404` for cross-org), **or** any `<img src>` request carrying a valid short-lived HMAC-signed `?exp=<unix>&sig=<hex>` query parameter issued by the backend (10-minute TTL, cryptographically bound to `org_id` and `filename`).
+- **Response (`200`):** Binary image stream (`image/jpeg`, `image/png`, `image/webp`) for uploaded inspection photos, after-repair photos, and OpenCV-annotated detection images. (`401` if unauthenticated without signature; `403` if expired or tampered signature; `404` if cross-org).
 
 ---
 

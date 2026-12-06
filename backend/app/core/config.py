@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # File uploads
     upload_dir: str = "./uploads"
     max_upload_bytes: int = 15 * 1024 * 1024  # 15 MB
+    signed_url_ttl_seconds: int = 600  # 10 minutes
 
     # ML / AI Pothole Detector (relative paths resolve against backend/)
     ai_detector_script_path: str = "ml/ai_detector.py"

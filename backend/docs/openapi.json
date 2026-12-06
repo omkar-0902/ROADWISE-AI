@@ -72,7 +72,7 @@
           "files"
         ],
         "summary": "Get Uploaded File Root",
-        "description": "Serve uploaded or annotated images strictly scoped to the authenticated user's org_id.",
+        "description": "Serve uploaded or annotated images scoped to `org_id`.\nSupports either `Authorization: Bearer <token>` or short-lived HMAC-signed `?exp=...&sig=...`.",
         "operationId": "get_uploaded_file_root_uploads__org_id___filename__get",
         "security": [
           {
@@ -96,6 +96,38 @@
             "schema": {
               "type": "string",
               "title": "Filename"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sig"
             }
           }
         ],
@@ -151,6 +183,38 @@
             "schema": {
               "type": "string",
               "title": "Filename"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sig"
             }
           }
         ],

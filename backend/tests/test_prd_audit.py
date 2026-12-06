@@ -55,11 +55,138 @@ def test_org_scoped_uploads_and_annotated_image_generation(client):
     assert client.get(annotated_url, headers=auth_headers(tok_a)).status_code == 200
     assert client.get(f"/api/v1{annotated_url}", headers=auth_headers(tok_a)).status_code == 200
 
-    # Unauthenticated blocked (401), cross-org blocked (404)
-    assert client.get(image_url).status_code == 401
-    assert client.get(annotated_url).status_code == 401
+    # Signed URLs also work WITHOUT Authorization header (for <img src>)
+    assert "?exp=" in image_url and "&sig=" in image_url
+    assert "?exp=" in annotated_url and "&sig=" in annotated_url
+    assert client.get(image_url).status_code == 200
+    assert client.get(annotated_url).status_code == 200
+    assert client.get(f"/api/v1{annotated_url}").status_code == 200
+
+    # Unsigned URL without Authorization blocked (401), cross-org blocked (404)
+    unsigned_image = image_url.split("?")[0]
+    unsigned_annotated = annotated_url.split("?")[0]
+    assert client.get(unsigned_image).status_code == 401
+    assert client.get(unsigned_annotated).status_code == 401
+    assert client.get(unsigned_image, headers=auth_headers(tok_b)).status_code == 404
+    assert client.get(unsigned_annotated, headers=auth_headers(tok_b)).status_code == 404
+
+    # Signed URL with Org B Authorization header or swapped Org B path or tampered sig is rejected
     assert client.get(image_url, headers=auth_headers(tok_b)).status_code == 404
-    assert client.get(annotated_url, headers=auth_headers(tok_b)).status_code == 404
+    swapped_org_url = image_url.replace(org_a["organisation"]["id"], org_b["organisation"]["id"])
+    assert client.get(swapped_org_url).status_code == 403
+    tampered_sig_url = image_url[:-4] + "0000"
+    assert client.get(tampered_sig_url).status_code == 403
+
+    # Expired signed URL is rejected with 403
+    from app.services.signed_urls import sign_image_url
+
+    expired_url = sign_image_url(unsigned_image, org_a["organisation"]["id"], ttl_seconds=-10)
+    assert client.get(expired_url).status_code == 403
+
+
+def test_signed_urls_in_evidence_and_recurrence_and_static_paths_untouched(client):
+    reg = register_org(client, org_name="Signed Media Co", email="owner@media.test")
+    owner_tok = reg["access_token"]
+    ops_tok = invite_and_accept(client, owner_tok, "ops@media.test", "Ops", "operations_manager")["access_token"]
+    insp_tok = invite_and_accept(client, owner_tok, "insp@media.test", "Insp", "field_inspector")["access_token"]
+    crew_acc = invite_and_accept(client, owner_tok, "crew@media.test", "Crew", "maintenance_crew")
+    crew_tok = crew_acc["access_token"]
+    ver_tok = invite_and_accept(client, owner_tok, "ver@media.test", "Ver", "verification_officer")["access_token"]
+
+    crew = client.post(
+        "/api/v1/team/crews",
+        headers=auth_headers(ops_tok),
+        json={"name": "Media Crew", "member_ids": [crew_acc["user"]["id"]]},
+    ).json()
+    road = client.post(
+        "/api/v1/roads",
+        headers=auth_headers(ops_tok),
+        json={"code": "SM-1", "name": "Signed Road", "responsibility_type": "contract", "road_importance": "High"},
+    ).json()
+
+    before_up = client.post(
+        "/api/v1/inspections/upload-image",
+        headers=auth_headers(insp_tok),
+        files={"file": ("before.png", make_png_bytes(400, 300), "image/png")},
+    ).json()
+    after_up = client.post(
+        "/api/v1/inspections/upload-image",
+        headers=auth_headers(crew_tok),
+        files={"file": ("after.png", make_png_bytes(400, 300), "image/png")},
+    ).json()
+
+    # Inspection 1 with uploaded before image + thumbnail_url
+    insp1 = client.post(
+        "/api/v1/inspections",
+        headers=auth_headers(insp_tok),
+        json={
+            "road_id": road["id"],
+            "image_url": before_up["image_url"],
+            "thumbnail_url": before_up["image_url"],
+            "latitude": 12.91,
+            "longitude": 77.61,
+            "inspection_date": "2026-12-06",
+            "notes": "Uploaded media",
+            "run_ai_detection": True,
+        },
+    ).json()
+    insp1_id = insp1["inspection"]["id"]
+    assert "?exp=" in insp1["inspection"]["image_url"]
+    assert "?exp=" in insp1["inspection"]["thumbnail_url"]
+    assert "?exp=" in insp1["latest_run"]["annotated_image_url"]
+
+    det_id = insp1["detections"][0]["id"]
+    client.post(f"/api/v1/inspections/{insp1_id}/start-review", headers=auth_headers(ops_tok))
+    client.patch(f"/api/v1/detections/{det_id}/review", headers=auth_headers(ops_tok), json={"action": "confirm"})
+    client.post(
+        f"/api/v1/inspections/{insp1_id}/assign-repair",
+        headers=auth_headers(ops_tok),
+        json={"crew_id": crew["id"], "due_date": "2026-12-20"},
+    )
+    task_id = client.get("/api/v1/repairs", headers=auth_headers(crew_tok)).json()[0]["id"]
+    client.patch(f"/api/v1/repairs/{task_id}/progress", headers=auth_headers(crew_tok), json={"status": "In Progress"})
+    prog = client.patch(
+        f"/api/v1/repairs/{task_id}/progress",
+        headers=auth_headers(crew_tok),
+        json={"status": "Awaiting Verification", "after_image_urls": [after_up["image_url"]]},
+    ).json()
+
+    # Evidence URLs are signed and accessible without Authorization header
+    assert "?exp=" in prog["evidence"]["before_image_url"]
+    assert len(prog["evidence"]["after_image_urls"]) == 1
+    assert "?exp=" in prog["evidence"]["after_image_urls"][0]
+    assert client.get(prog["evidence"]["after_image_urls"][0]).status_code == 200
+
+    ev_direct = client.get(f"/api/v1/repairs/{task_id}/evidence", headers=auth_headers(ops_tok)).json()
+    assert "?exp=" in ev_direct["after_image_urls"][0]
+
+    client.post(
+        f"/api/v1/verification/{insp1_id}/decide",
+        headers=auth_headers(ver_tok),
+        json={"outcome": "Verified", "reason": "Verified repair"},
+    )
+
+    # Inspection 2 uses frontend-static seed path -> must remain untouched without ?exp=
+    insp2 = client.post(
+        "/api/v1/inspections",
+        headers=auth_headers(insp_tok),
+        json={
+            "road_id": road["id"],
+            "image_url": "/images/road/rw-02-pothole-inspection-960.jpg",
+            "latitude": 12.9101,
+            "longitude": 77.6101,
+            "inspection_date": "2026-12-07",
+            "notes": "Static seed path nearby",
+            "run_ai_detection": False,
+        },
+    ).json()
+    assert insp2["inspection"]["image_url"] == "/images/road/rw-02-pothole-inspection-960.jpg"
+
+    # Recurrence flag returns signed prior_after_image_urls
+    flags = client.get("/api/v1/recurrence/flags", headers=auth_headers(ops_tok)).json()
+    assert len(flags) == 1
+    assert "?exp=" in flags[0]["prior_after_image_urls"][0]
+    assert client.get(flags[0]["prior_after_image_urls"][0]).status_code == 200
 
 
 def test_list_pagination_filters_map_and_enrichment(client):
