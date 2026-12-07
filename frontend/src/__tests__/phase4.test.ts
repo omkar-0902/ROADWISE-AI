@@ -22,6 +22,8 @@ describe('Phase 4 — Recurrence, Team, Roads & Settings', () => {
     const repo = new MockRepository(false);
     const before = await repo.getInspection(opsCtx, 'ins-421');
     const beforeScore = before.priority!.score;
+    const beforeRecurrence = before.priority!.factors.recurrence;
+    expect(beforeRecurrence).toBe(0);
 
     const confirmed = await repo.reviewRecurrenceFlag(
       opsCtx,
@@ -32,18 +34,22 @@ describe('Phase 4 — Recurrence, Team, Roads & Settings', () => {
     expect(confirmed.status).toBe('confirmed');
 
     const after = await repo.getInspection(opsCtx, 'ins-421');
-    expect(after.priority!.factors.recurrence).toBe(15);
-    expect(after.priority!.score).toBe(Math.min(100, beforeScore + 15));
+    const f = after.priority!.factors;
+    expect(f.recurrence).toBe(15);
+    expect(after.priority!.score).toBe(
+      Math.min(100, f.severity + f.roadImportance + f.sensitivePlaces + f.recurrence + f.waitingTime)
+    );
+    expect(after.priority!.score).toBeGreaterThanOrEqual(Math.min(100, beforeScore + 15));
   });
 
   it('manages team members, crews, and guards the last Owner', async () => {
     const repo = new MockRepository(false);
 
     const inv = await repo.inviteMember(ownerCtx, {
-      email: 'new.crew@abcinfra.in',
-      role: 'maintenance_crew',
+      email: 'new.inspector@abcinfra.in',
+      role: 'field_inspector',
     });
-    expect(inv.inviteUrl).toContain('/sign-in?invite=');
+    expect(inv.inviteUrl).toContain('/accept-invite?token=');
 
     // Demoting admin succeeds, demoting the last active owner fails with 409
     await repo.updateMemberRole(ownerCtx, 'usr-abc-adm2', 'operations_manager');

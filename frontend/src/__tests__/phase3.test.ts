@@ -7,15 +7,10 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     organisationId: 'org-abc',
     role: 'operations_manager' as const,
   };
-  const crewCtx = {
-    userId: 'usr-abc-fo3',
+  const inspectorCtx = {
+    userId: 'usr-abc-fo1',
     organisationId: 'org-abc',
-    role: 'maintenance_crew' as const,
-  };
-  const verifierCtx = {
-    userId: 'usr-abc-fo2',
-    organisationId: 'org-abc',
-    role: 'verification_officer' as const,
+    role: 'field_inspector' as const,
   };
 
   it('blocks repair assignment on external roads', async () => {
@@ -42,8 +37,8 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     expect(assigned.inspection.status).toBe('Assigned');
     expect(assigned.repairTask?.crewId).toBe('crew-alpha');
 
-    // 2. Crew starts repair work
-    const inProgress = await repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
+    // 2. Field inspector starts repair work
+    const inProgress = await repo.updateRepairProgress(inspectorCtx, assigned.repairTask!.id, {
       status: 'In Progress',
       notes: 'Milling started.',
     });
@@ -51,7 +46,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
 
     // 3. Submitting for verification without after photo is rejected
     await expect(
-      repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
+      repo.updateRepairProgress(inspectorCtx, assigned.repairTask!.id, {
         status: 'Awaiting Verification',
         notes: 'Done',
         afterImageUrls: [],
@@ -59,15 +54,15 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     ).rejects.toMatchObject({ status: 400 });
 
     // 4. Submitting with after photo succeeds
-    const awaiting = await repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
+    const awaiting = await repo.updateRepairProgress(inspectorCtx, assigned.repairTask!.id, {
       status: 'Awaiting Verification',
       notes: 'Hot-mix compacted.',
       afterImageUrls: ['/images/road/rw-06-repair-after-1280.jpg'],
     });
     expect(awaiting.inspection.status).toBe('Awaiting Verification');
 
-    // 5. Unable to Confirm keeps status in Awaiting Verification and logs immutable decision
-    const unable = await repo.recordVerificationDecision(verifierCtx, 'ins-404', {
+    // 5. Operations manager records Unable to Confirm -> keeps status Awaiting Verification
+    const unable = await repo.recordVerificationDecision(opsCtx, 'ins-404', {
       outcome: 'Unable to Confirm',
       reason: 'Shadow obscures left edge.',
     });
@@ -76,7 +71,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     expect(unable.verificationDecisions).toHaveLength(1);
 
     // 6. Verified transitions status and appends second immutable decision
-    const verified = await repo.recordVerificationDecision(verifierCtx, 'ins-404', {
+    const verified = await repo.recordVerificationDecision(opsCtx, 'ins-404', {
       outcome: 'Verified',
       reason: 'Daylight photo confirms flush surface.',
     });

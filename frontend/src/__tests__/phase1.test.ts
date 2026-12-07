@@ -3,6 +3,7 @@ import {
   ALL_ROLES,
   canAccessRoute,
   getNavForRole,
+  getRoleHomePath,
   hasPermission,
   isManagementRole,
 } from '../auth/rbac';
@@ -14,74 +15,73 @@ import { RepositoryError } from '../services/repository/DataRepository';
 import { MockRepository } from '../services/repository/MockRepository';
 import type { InspectionStatus } from '../types/domain';
 
-describe('RBAC — Six-Role Matrix', () => {
-  it('supports all 6 backend roles with management helpers', () => {
+describe('RBAC — Four-Role Matrix', () => {
+  it('supports the 4 backend roles with home paths and management helpers', () => {
     expect(ALL_ROLES).toEqual([
       'owner',
       'admin',
       'operations_manager',
       'field_inspector',
-      'maintenance_crew',
-      'verification_officer',
     ]);
     expect(isManagementRole('owner')).toBe(true);
     expect(isManagementRole('admin')).toBe(true);
     expect(isManagementRole('operations_manager')).toBe(true);
     expect(isManagementRole('field_inspector')).toBe(false);
-    expect(isManagementRole('maintenance_crew')).toBe(false);
-    expect(isManagementRole('verification_officer')).toBe(false);
+
+    expect(getRoleHomePath('owner')).toBe('/app/overview');
+    expect(getRoleHomePath('admin')).toBe('/app/overview');
+    expect(getRoleHomePath('operations_manager')).toBe('/app/overview');
+    expect(getRoleHomePath('field_inspector')).toBe('/app/inspections');
   });
 
-  it('grants management roles team, road, repair assignment, and analytics permissions', () => {
+  it('grants operations_manager verification, admin team/roads, and owner org settings', () => {
     expect(hasPermission('owner', 'org.view_dashboard')).toBe(true);
+    expect(hasPermission('owner', 'org.edit_profile')).toBe(true);
     expect(hasPermission('owner', 'team.manage_admins')).toBe(true);
+
     expect(hasPermission('admin', 'team.manage_members')).toBe(true);
     expect(hasPermission('admin', 'team.manage_admins')).toBe(false);
+    expect(hasPermission('admin', 'org.edit_profile')).toBe(false);
+
     expect(hasPermission('operations_manager', 'roads.manage')).toBe(true);
     expect(hasPermission('operations_manager', 'repair.assign')).toBe(true);
+    expect(hasPermission('operations_manager', 'verification.decide')).toBe(true);
     expect(hasPermission('operations_manager', 'analytics.view')).toBe(true);
     expect(hasPermission('operations_manager', 'reports.export')).toBe(true);
     expect(hasPermission('operations_manager', 'repair.reopen')).toBe(true);
-    expect(hasPermission('operations_manager', 'verification.decide')).toBe(false);
+    expect(hasPermission('operations_manager', 'repair.update_progress')).toBe(false);
   });
 
-  it('scopes field_inspector, maintenance_crew, and verification_officer strictly', () => {
+  it('scopes field_inspector to inspections, linked/assigned repairs, and progress updates', () => {
     expect(hasPermission('field_inspector', 'inspection.create')).toBe(true);
     expect(hasPermission('field_inspector', 'detection.run')).toBe(true);
+    expect(hasPermission('field_inspector', 'repair.view_assigned')).toBe(true);
+    expect(hasPermission('field_inspector', 'repair.update_progress')).toBe(true);
     expect(hasPermission('field_inspector', 'repair.assign')).toBe(false);
+    expect(hasPermission('field_inspector', 'verification.view_queue')).toBe(false);
     expect(hasPermission('field_inspector', 'verification.decide')).toBe(false);
-
-    expect(hasPermission('maintenance_crew', 'repair.view_assigned')).toBe(true);
-    expect(hasPermission('maintenance_crew', 'repair.update_progress')).toBe(true);
-    expect(hasPermission('maintenance_crew', 'inspection.create')).toBe(false);
-    expect(hasPermission('maintenance_crew', 'verification.decide')).toBe(false);
-
-    expect(hasPermission('verification_officer', 'verification.view_queue')).toBe(true);
-    expect(hasPermission('verification_officer', 'verification.decide')).toBe(true);
-    expect(hasPermission('verification_officer', 'repair.update_progress')).toBe(false);
-    expect(hasPermission('verification_officer', 'roads.manage')).toBe(false);
+    expect(hasPermission('field_inspector', 'roads.manage')).toBe(false);
   });
 
   it('enforces navigation and route guards per role', () => {
     const opsNav = getNavForRole('operations_manager').map((n) => n.id);
     const inspectorNav = getNavForRole('field_inspector').map((n) => n.id);
-    const crewNav = getNavForRole('maintenance_crew').map((n) => n.id);
-    const verifierNav = getNavForRole('verification_officer').map((n) => n.id);
 
     expect(opsNav).toContain('analytics');
     expect(opsNav).toContain('team');
+    expect(opsNav).toContain('verification');
     expect(inspectorNav).not.toContain('analytics');
     expect(inspectorNav).not.toContain('team');
-    expect(crewNav).toContain('repairs');
-    expect(verifierNav).toContain('verification');
+    expect(inspectorNav).not.toContain('verification');
+    expect(inspectorNav).toContain('repairs');
 
     expect(canAccessRoute('operations_manager', '/app/analytics')).toBe(true);
+    expect(canAccessRoute('operations_manager', '/app/verification')).toBe(true);
     expect(canAccessRoute('admin', '/app/team')).toBe(true);
     expect(canAccessRoute('field_inspector', '/app/analytics')).toBe(false);
     expect(canAccessRoute('field_inspector', '/app/team')).toBe(false);
-    expect(canAccessRoute('maintenance_crew', '/app/repairs')).toBe(true);
-    expect(canAccessRoute('maintenance_crew', '/app/verification')).toBe(false);
-    expect(canAccessRoute('verification_officer', '/app/verification')).toBe(true);
+    expect(canAccessRoute('field_inspector', '/app/verification')).toBe(false);
+    expect(canAccessRoute('field_inspector', '/app/repairs')).toBe(true);
   });
 });
 
@@ -101,13 +101,13 @@ describe('State Machine', () => {
     ).toBe(true);
     expect(
       validateTransition('In Progress', 'Awaiting Verification', {
-        role: 'maintenance_crew',
+        role: 'field_inspector',
         afterPhotoCount: 1,
       }).allowed
     ).toBe(true);
     expect(
       validateTransition('Awaiting Verification', 'Verified', {
-        role: 'verification_officer',
+        role: 'operations_manager',
         reason: 'Flush asphalt patch.',
       }).allowed
     ).toBe(true);
@@ -126,8 +126,15 @@ describe('State Machine', () => {
 
     expect(
       validateTransition('In Progress', 'Awaiting Verification', {
-        role: 'maintenance_crew',
+        role: 'field_inspector',
         afterPhotoCount: 0,
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateTransition('Awaiting Verification', 'Verified', {
+        role: 'field_inspector',
+        reason: 'Inspectors cannot self-verify.',
       }).allowed
     ).toBe(false);
 

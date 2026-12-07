@@ -133,12 +133,12 @@ describe('Backend integration mappers & media resolution', () => {
       email: 'new@abc.in',
       role: 'field_inspector',
       token: 'tok-xyz',
-      invite_url: '/sign-in?invite=tok-xyz',
+      invite_url: '/accept-invite?token=tok-xyz',
       created_by: 'u-1',
       created_at: '2026-12-06T09:00:00Z',
       is_sample: false,
     });
-    expect(inv.inviteUrl).toContain('/sign-in?invite=tok-xyz');
+    expect(inv.inviteUrl).toBe('/accept-invite?token=tok-xyz');
   });
 
   it('prefixes backend signed /uploads/ URLs while leaving static /images/ paths untouched', () => {
@@ -193,44 +193,66 @@ describe('HttpDetectionProvider & HttpRepository HTTP wiring', () => {
     expect(res.detections[0].confidence).toBe(0.92);
   });
 
-  it('attaches Bearer token, hits backend endpoints, and fires unauthorizedHandler on 401', async () => {
-    const calls: Array<{ url: string; method: string; authHeader: string | null }> = [];
+  it('sends role on /login, restores via /auth/me, handles 403/401 with no token, and triggers unauthorizedHandler', async () => {
+    const calls: Array<{ url: string; method: string; authHeader: string | null; body: string | null }> = [];
     let force401 = false;
+
+    const userPayload = {
+      id: 'u-1',
+      org_id: 'org-1',
+      name: 'Owner',
+      email: 'owner@abcinfra.in',
+      role: 'owner',
+      status: 'active',
+      last_active_at: '2026-12-06T00:00:00Z',
+      avatar_initials: 'OW',
+      is_sample: false,
+    };
+    const orgPayload = {
+      id: 'org-1',
+      name: 'ABC',
+      region: 'BLR',
+      created_at: '2026-01-01T00:00:00Z',
+      is_sample: false,
+    };
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const headers = new Headers(init?.headers);
+      const bodyStr = typeof init?.body === 'string' ? init.body : null;
       calls.push({
         url,
         method: init?.method ?? 'GET',
         authHeader: headers.get('Authorization'),
+        body: bodyStr,
       });
 
       if (force401) {
         return new Response(JSON.stringify({ detail: 'Token expired' }), { status: 401 });
       }
       if (url.endsWith('/api/v1/auth/login')) {
+        const parsed = bodyStr ? (JSON.parse(bodyStr) as { role?: string }) : {};
+        if (parsed.role && parsed.role !== 'owner') {
+          return new Response(
+            JSON.stringify({ detail: `Selected role '${parsed.role}' does not match this account's role ('owner').` }),
+            { status: 403 }
+          );
+        }
         return new Response(
           JSON.stringify({
             access_token: 'jwt-token-123',
-            user: {
-              id: 'u-1',
-              org_id: 'org-1',
-              name: 'Owner',
-              email: 'owner@abcinfra.in',
-              role: 'owner',
-              status: 'active',
-              last_active_at: '2026-12-06T00:00:00Z',
-              avatar_initials: 'OW',
-              is_sample: false,
-            },
-            organisation: {
-              id: 'org-1',
-              name: 'ABC',
-              region: 'BLR',
-              created_at: '2026-01-01T00:00:00Z',
-              is_sample: false,
-            },
+            user: userPayload,
+            organisation: orgPayload,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/v1/auth/me')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'jwt-token-refreshed',
+            user: userPayload,
+            organisation: orgPayload,
           }),
           { status: 200 }
         );
@@ -264,9 +286,20 @@ describe('HttpDetectionProvider & HttpRepository HTTP wiring', () => {
     const onUnauthorized = vi.fn();
     repo.setUnauthorizedHandler(onUnauthorized);
 
-    const session = await repo.login('owner@abcinfra.in', 'Password123!');
-    expect(session.accessToken).toBe('jwt-token-123');
-    expect(repo.getAccessToken()).toBe('jwt-token-123');
+    // Mismatched role -> 403 and no token stored
+    await expect(repo.login('owner@abcinfra.in', 'Password123!', 'admin')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(repo.getAccessToken()).toBeNull();
+
+    // Matching role -> POST /login then GET /auth/me
+    const session = await repo.login('owner@abcinfra.in', 'Password123!', 'owner');
+    expect(session.accessToken).toBe('jwt-token-refreshed');
+    expect(repo.getAccessToken()).toBe('jwt-token-refreshed');
+    expect(calls[1].url).toBe('http://localhost:8000/api/v1/auth/login');
+    expect(calls[1].body).toContain('"role":"owner"');
+    expect(calls[2].url).toBe('http://localhost:8000/api/v1/auth/me');
+    expect(calls[2].authHeader).toBe('Bearer jwt-token-123');
 
     const ctx = { userId: 'u-1', organisationId: 'org-1', role: 'owner' as const };
     await repo.listInspections(ctx, { sortBy: 'inspectionDate', sortDir: 'asc' });
@@ -274,12 +307,12 @@ describe('HttpDetectionProvider & HttpRepository HTTP wiring', () => {
     await repo.listActivity(ctx, 'ins-1');
     await repo.upsertCrew(ctx, { id: 'crew-1', name: 'Crew Alpha Updated', memberIds: ['u-3'] });
 
-    expect(calls[1].url).toContain('sort_by=inspection_date&sort_dir=asc');
-    expect(calls[1].authHeader).toBe('Bearer jwt-token-123');
-    expect(calls[2].url).toBe('http://localhost:8000/api/v1/repairs/workspace');
-    expect(calls[3].url).toBe('http://localhost:8000/api/v1/inspections/ins-1/activity');
-    expect(calls[4].url).toBe('http://localhost:8000/api/v1/team/crews/crew-1');
-    expect(calls[4].method).toBe('PATCH');
+    expect(calls[3].url).toContain('sort_by=inspection_date&sort_dir=asc');
+    expect(calls[3].authHeader).toBe('Bearer jwt-token-refreshed');
+    expect(calls[4].url).toBe('http://localhost:8000/api/v1/repairs/workspace');
+    expect(calls[5].url).toBe('http://localhost:8000/api/v1/inspections/ins-1/activity');
+    expect(calls[6].url).toBe('http://localhost:8000/api/v1/team/crews/crew-1');
+    expect(calls[6].method).toBe('PATCH');
 
     force401 = true;
     await expect(repo.listRepairs(ctx)).rejects.toMatchObject({ status: 401 });
