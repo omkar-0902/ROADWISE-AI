@@ -39,12 +39,22 @@ export const ALL_ROLES: readonly Role[] = [
   'admin',
   'operations_manager',
   'field_inspector',
-  'maintenance_crew',
-  'verification_officer',
 ];
 
 export function isManagementRole(role: Role): boolean {
   return role === 'owner' || role === 'admin' || role === 'operations_manager';
+}
+
+export function getRoleHomePath(role: Role): string {
+  switch (role) {
+    case 'field_inspector':
+      return '/app/inspections';
+    case 'owner':
+    case 'admin':
+    case 'operations_manager':
+    default:
+      return '/app/overview';
+  }
 }
 
 export const ROLE_META: Record<
@@ -52,40 +62,28 @@ export const ROLE_META: Record<
   { label: string; shortLabel: string; description: string }
 > = {
   owner: {
-    label: 'Organisation Owner',
+    label: 'Owner',
     shortLabel: 'Owner',
     description:
-      'Full organisation control including admins, team, roads, repair dispatch, recurrence confirmation, and analytics.',
+      'Everything Admin can do, plus organisation settings and inviting/managing admin accounts.',
   },
   admin: {
-    label: 'Administrator',
+    label: 'Admin',
     shortLabel: 'Admin',
     description:
-      'Manages organisation profile, team members, crews, roads, inspections, repairs, recurrence, and analytics.',
+      'Organisation-wide read and operations, team and invitations, and roads & contracts.',
   },
   operations_manager: {
     label: 'Operations Manager',
     shortLabel: 'Ops Mgr',
     description:
-      'Reviews AI detections, sets priority inputs, assigns eligible repairs to crews, reviews recurrence, and views analytics.',
+      'Reviews inspections, manages crews and roads, assigns repairs to crews, and records verification decisions.',
   },
   field_inspector: {
     label: 'Field Inspector',
     shortLabel: 'Inspector',
     description:
-      'Captures road damage inspections, uploads photos, runs AI pothole detection, and proposes detections & severity.',
-  },
-  maintenance_crew: {
-    label: 'Maintenance Crew',
-    shortLabel: 'Crew',
-    description:
-      'Executes assigned repair jobs, updates progress, and uploads after-repair photo evidence for verification.',
-  },
-  verification_officer: {
-    label: 'Verification Officer',
-    shortLabel: 'Verifier',
-    description:
-      'Reviews before/after repair evidence and records immutable verification decisions.',
+      'Creates inspections, views own/assigned inspections & linked repairs, updates repair progress, and uploads after-repair evidence.',
   },
 };
 
@@ -110,6 +108,7 @@ const OPERATIONS_PERMS: Permission[] = [
   'repair.view_all',
   'repair.reopen',
   'verification.view_queue',
+  'verification.decide',
   'recurrence.view',
   'recurrence.review',
   'analytics.view',
@@ -119,13 +118,16 @@ const OPERATIONS_PERMS: Permission[] = [
 
 const ADMIN_PERMS: Permission[] = [
   ...OPERATIONS_PERMS,
-  'org.edit_profile',
   'team.manage_members',
-  'settings.org',
 ];
 
 export const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
-  owner: new Set<Permission>([...ADMIN_PERMS, 'team.manage_admins']),
+  owner: new Set<Permission>([
+    ...ADMIN_PERMS,
+    'team.manage_admins',
+    'org.edit_profile',
+    'settings.org',
+  ]),
   admin: new Set<Permission>(ADMIN_PERMS),
   operations_manager: new Set<Permission>(OPERATIONS_PERMS),
   field_inspector: new Set<Permission>([
@@ -136,25 +138,8 @@ export const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'detection.review',
     'severity.set',
     'priority.view',
-    'recurrence.view',
-    'settings.account',
-  ]),
-  maintenance_crew: new Set<Permission>([
-    'roads.view',
-    'inspection.view_scoped',
-    'priority.view',
     'repair.view_assigned',
     'repair.update_progress',
-    'recurrence.view',
-    'settings.account',
-  ]),
-  verification_officer: new Set<Permission>([
-    'roads.view',
-    'inspection.view_scoped',
-    'priority.view',
-    'repair.view_all',
-    'verification.view_queue',
-    'verification.decide',
     'recurrence.view',
     'settings.account',
   ]),
@@ -185,8 +170,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Overview',
       operations_manager: 'Overview',
       field_inspector: 'My Work',
-      maintenance_crew: 'My Work',
-      verification_officer: 'My Work',
     },
     requiredPermission: 'settings.account',
     mobilePrimaryFor: [...ALL_ROLES],
@@ -200,8 +183,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Inspections',
       operations_manager: 'Inspections',
       field_inspector: 'My Inspections',
-      maintenance_crew: 'Inspections',
-      verification_officer: 'Inspections',
     },
     requiredPermission: 'inspection.view_scoped',
     mobilePrimaryFor: ['owner', 'admin', 'operations_manager', 'field_inspector'],
@@ -227,8 +208,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Road Map',
       operations_manager: 'Road Map',
       field_inspector: 'Road Map',
-      maintenance_crew: 'Road Map',
-      verification_officer: 'Road Map',
     },
     requiredPermission: 'roads.view',
   },
@@ -240,10 +219,10 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       owner: 'Repair Management',
       admin: 'Repair Management',
       operations_manager: 'Repair Management',
-      maintenance_crew: 'My Jobs',
+      field_inspector: 'My Repairs',
     },
     requiredPermission: 'repair.view_all',
-    mobilePrimaryFor: ['owner', 'admin', 'operations_manager', 'maintenance_crew'],
+    mobilePrimaryFor: ['owner', 'admin', 'operations_manager', 'field_inspector'],
   },
   {
     id: 'verification',
@@ -253,10 +232,8 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       owner: 'Verification',
       admin: 'Verification',
       operations_manager: 'Verification',
-      verification_officer: 'Verification',
     },
     requiredPermission: 'verification.view_queue',
-    mobilePrimaryFor: ['verification_officer'],
   },
   {
     id: 'recurrence',
@@ -267,8 +244,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Recurrence',
       operations_manager: 'Recurrence',
       field_inspector: 'Recurrence',
-      maintenance_crew: 'Recurrence',
-      verification_officer: 'Recurrence',
     },
     requiredPermission: 'recurrence.view',
   },
@@ -289,8 +264,8 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     group: 'ADMINISTRATION',
     path: '/app/team',
     labelByRole: {
-      owner: 'Team',
-      admin: 'Team',
+      owner: 'Team & Crews',
+      admin: 'Team & Crews',
       operations_manager: 'Team & Crews',
     },
     requiredPermission: 'team.view',
@@ -304,8 +279,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Roads & Contracts',
       operations_manager: 'Roads & Contracts',
       field_inspector: 'Roads & Contracts',
-      maintenance_crew: 'Roads & Contracts',
-      verification_officer: 'Roads & Contracts',
     },
     requiredPermission: 'roads.view',
   },
@@ -318,8 +291,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       admin: 'Settings',
       operations_manager: 'Settings',
       field_inspector: 'Settings',
-      maintenance_crew: 'Settings',
-      verification_officer: 'Settings',
     },
     requiredPermission: 'settings.account',
   },

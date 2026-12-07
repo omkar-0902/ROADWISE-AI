@@ -26,33 +26,33 @@ export const STATUS_TRANSITIONS: readonly TransitionRule[] = [
   {
     from: 'Assigned',
     to: 'In Progress',
-    allowedRoles: ['maintenance_crew'],
+    allowedRoles: ['field_inspector'],
     label: 'Start repair work',
   },
   {
     from: 'In Progress',
     to: 'Awaiting Verification',
-    allowedRoles: ['maintenance_crew'],
+    allowedRoles: ['field_inspector'],
     label: 'Submit for verification',
   },
   {
     from: 'Awaiting Verification',
     to: 'Verified',
-    allowedRoles: ['verification_officer'],
+    allowedRoles: MANAGEMENT_ROLES,
     requiresReason: true,
     label: 'Mark Verified',
   },
   {
     from: 'Awaiting Verification',
     to: 'Needs Rework',
-    allowedRoles: ['verification_officer'],
+    allowedRoles: MANAGEMENT_ROLES,
     requiresReason: true,
     label: 'Mark Needs Rework',
   },
   {
     from: 'Needs Rework',
     to: 'In Progress',
-    allowedRoles: ['maintenance_crew'],
+    allowedRoles: ['field_inspector'],
     label: 'Resume repair work',
   },
   {

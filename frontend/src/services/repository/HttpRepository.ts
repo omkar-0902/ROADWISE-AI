@@ -146,17 +146,26 @@ export class HttpRepository implements DataRepository {
     };
   }
 
-  async login(email: string, password: string): Promise<AuthSession> {
+  async login(email: string, password: string, role?: Role): Promise<AuthSession> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const raw = await this.request<Record<string, any>>(
       '/api/v1/auth/login',
       {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(role ? { email, password, role } : { email, password }),
       },
       { auth: false }
     );
-    return this.mapAuthResponse(raw);
+    const token = String(raw.access_token ?? '');
+    if (!token) {
+      throw new RepositoryError('UNAUTHORIZED', 401, 'No access token returned by server.');
+    }
+    try {
+      return await this.restoreSession(token);
+    } catch (err) {
+      this.setAccessToken(null);
+      throw err;
+    }
   }
 
   async registerWorkspace(input: {

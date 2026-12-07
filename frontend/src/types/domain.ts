@@ -7,9 +7,7 @@ export type Role =
   | 'owner'
   | 'admin'
   | 'operations_manager'
-  | 'field_inspector'
-  | 'maintenance_crew'
-  | 'verification_officer';
+  | 'field_inspector';
 
 export type MemberStatus = 'active' | 'invited' | 'deactivated';
 

@@ -13,9 +13,9 @@ const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:80
 );
 
 export const appConfig = {
-  // Offline mock toggle (VITE_USE_MOCK=true)
+  // Offline repository toggle (data only; auth always uses real backend JWT unless mocked explicitly in tests)
   useMock,
-  enableDemoAuth: (import.meta.env.VITE_ENABLE_DEMO_AUTH ?? 'true') !== 'false',
+  demoMode: (import.meta.env.VITE_DEMO_MODE ?? 'false') === 'true',
 
   // Data repository mode ('mock' | 'http')
   repositoryMode: (useMock ? 'mock' : 'http') as 'mock' | 'http',

@@ -233,11 +233,18 @@ export class MockRepository implements DataRepository {
     }
   }
 
-  async login(email: string, _password: string): Promise<AuthSession> {
+  async login(email: string, _password: string, role?: Role): Promise<AuthSession> {
     const clean = email.trim().toLowerCase();
     const user = this.db.users.find((u) => u.email.toLowerCase() === clean && u.status === 'active');
     if (!user) {
       throw new RepositoryError('UNAUTHORIZED', 401, 'Invalid email or password.');
+    }
+    if (role && user.role !== role) {
+      throw new RepositoryError(
+        'FORBIDDEN',
+        403,
+        `Selected role '${role}' does not match this account's role ('${user.role}').`
+      );
     }
     const org = this.db.organisations.find((o) => o.id === user.organisationId);
     if (!org) {
@@ -390,9 +397,6 @@ export class MockRepository implements DataRepository {
       ? orgItems
       : orgItems.filter((i) => {
           if (i.submittedBy === ctx.userId) return true;
-          if (ctx.role === 'verification_officer' && ['Awaiting Verification', 'Verified', 'Needs Rework'].includes(i.status)) {
-            return true;
-          }
           const task = this.db.repairTasks.find((t) => t.inspectionId === i.id);
           return Boolean(task && userCrews.includes(task.crewId));
         });
@@ -1162,15 +1166,21 @@ export class MockRepository implements DataRepository {
     input: { email: string; role: Role }
   ): Promise<Invitation> {
     this.requirePermission(ctx, 'team.manage_members');
+    if (input.role === 'owner') {
+      throw new RepositoryError(
+        'VALIDATION',
+        400,
+        "The 'owner' role cannot be assigned through an invitation."
+      );
+    }
     const token = uid('inv');
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const inv: Invitation = {
       id: token,
       organisationId: ctx.organisationId,
       email: input.email.trim(),
       role: input.role,
       token,
-      inviteUrl: `${origin}/sign-in?invite=${token}`,
+      inviteUrl: `/accept-invite?token=${token}`,
       createdBy: ctx.userId,
       createdAt: new Date().toISOString(),
       isSample: false,

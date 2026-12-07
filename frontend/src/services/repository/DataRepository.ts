@@ -108,7 +108,7 @@ export interface RequestContext {
 
 export interface DataRepository {
   // Organisations & Auth
-  login(email: string, password: string): Promise<AuthSession>;
+  login(email: string, password: string, role?: Role): Promise<AuthSession>;
   registerWorkspace(input: {
     organisationName: string;
     region: string;

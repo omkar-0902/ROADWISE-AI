@@ -126,9 +126,7 @@ export function mapCrew(raw: RawRecord): Crew {
 }
 
 export function mapInvitation(raw: RawRecord): Invitation {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const relOrAbs = String(raw.invite_url || `/accept-invite?token=${raw.token}`);
-  const inviteUrl = relOrAbs.startsWith('http') ? relOrAbs : `${origin}${relOrAbs}`;
+  const inviteUrl = String(raw.invite_url || `/accept-invite?token=${raw.token}`);
   return {
     id: String(raw.id),
     organisationId: String(raw.org_id),
