@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Info, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { getRoleHomePath } from '../auth/rbac';
 import { Logo } from '../components/ui/Logo';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const GetStartedPage: React.FC = () => {
   const { createWorkspace } = useAuth();
@@ -13,25 +16,45 @@ export const GetStartedPage: React.FC = () => {
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!orgName.trim() || !adminName.trim() || !adminEmail.trim() || password.length < 8) {
+    setError(null);
+
+    if (orgName.trim().length < 2) {
+      setError('Organisation name must be at least 2 characters.');
       return;
     }
-    setError(null);
+    if (adminName.trim().length < 2) {
+      setError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(adminEmail.trim())) {
+      setError('Please enter a valid work email address.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Password and confirmation do not match.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await createWorkspace({
-        organisationName: orgName,
-        region: region || 'Regional Corridor',
-        adminName,
-        adminEmail,
+      const created = await createWorkspace({
+        organisationName: orgName.trim(),
+        region: region.trim() || 'Regional Corridor',
+        adminName: adminName.trim(),
+        adminEmail: adminEmail.trim(),
         password,
       });
-      navigate('/app/overview');
+      navigate(getRoleHomePath(created.user.role), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create workspace.');
     } finally {
@@ -66,9 +89,15 @@ export const GetStartedPage: React.FC = () => {
               Create your organisation workspace
             </h1>
             <p className="text-[14px] text-on-surface-secondary">
-              Set up a private workspace for your maintenance organisation. You will sign in as
-              Organisation Owner and can invite team members from Team Management.
+              Set up a private workspace for your maintenance organisation.
             </p>
+          </div>
+
+          <div className="flex items-start gap-[8px] p-[10px] border border-primary/25 bg-primary-tint/50 rounded text-[13px] text-on-surface">
+            <Info className="w-[16px] h-[16px] text-primary shrink-0 mt-[2px]" />
+            <span>
+              Joining an existing organisation? Use the invitation link from your Owner or Admin.
+            </span>
           </div>
 
           {error && (
@@ -80,7 +109,7 @@ export const GetStartedPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-[14px]">
+          <form onSubmit={handleSubmit} noValidate className="space-y-[14px]">
             <div>
               <label htmlFor="ws-org" className="block text-[14px] font-medium mb-[4px]">
                 Organisation Name
@@ -95,6 +124,7 @@ export const GetStartedPage: React.FC = () => {
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
               />
             </div>
+
             <div>
               <label htmlFor="ws-region" className="block text-[14px] font-medium mb-[4px]">
                 Operating Region / Corridor
@@ -107,6 +137,24 @@ export const GetStartedPage: React.FC = () => {
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
               />
             </div>
+
+            <div>
+              <label htmlFor="ws-role" className="block text-[14px] font-medium mb-[4px]">
+                Account Role
+              </label>
+              <div className="relative">
+                <ShieldCheck className="w-[16px] h-[16px] text-primary absolute left-[12px] top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="ws-role"
+                  type="text"
+                  readOnly
+                  value="Owner"
+                  aria-readonly="true"
+                  className="w-full pl-[36px] pr-[12px] py-[9px] border border-outline rounded text-[14px] bg-surface-soft text-on-surface font-medium cursor-not-allowed"
+                />
+              </div>
+            </div>
+
             <div>
               <label htmlFor="ws-name" className="block text-[14px] font-medium mb-[4px]">
                 Owner Full Name
@@ -121,6 +169,7 @@ export const GetStartedPage: React.FC = () => {
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
               />
             </div>
+
             <div>
               <label htmlFor="ws-email" className="block text-[14px] font-medium mb-[4px]">
                 Work Email
@@ -135,6 +184,7 @@ export const GetStartedPage: React.FC = () => {
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
               />
             </div>
+
             <div>
               <label htmlFor="ws-password" className="block text-[14px] font-medium mb-[4px]">
                 Password (min 8 characters)
@@ -147,6 +197,22 @@ export const GetStartedPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Create a secure password"
+                className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ws-confirm-password" className="block text-[14px] font-medium mb-[4px]">
+                Confirm Password
+              </label>
+              <input
+                id="ws-confirm-password"
+                type="password"
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter password"
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] focus:outline-none focus:border-primary"
               />
             </div>

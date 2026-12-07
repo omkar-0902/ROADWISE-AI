@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { ALL_ROLES, getNavForRole, ROLE_META, type NavGroup } from '../../auth/rbac';
+import { ALL_ROLES, getNavForRole, getRoleHomePath, ROLE_META, type NavGroup } from '../../auth/rbac';
 import { appConfig } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { Notification, Role } from '../../types/domain';
@@ -105,9 +105,9 @@ export const AppShell: React.FC = () => {
   };
 
   const handleSwitchRole = async (role: Role) => {
-    await switchRole(role);
+    const nextSession = await switchRole(role);
     setUserMenuOpen(false);
-    navigate('/app/overview');
+    navigate(getRoleHomePath(nextSession?.user.role ?? role));
   };
 
   const handleMarkAllRead = async () => {
@@ -391,10 +391,10 @@ export const AppShell: React.FC = () => {
                     )}
                   </div>
 
-                  {(session.isDemoMode || appConfig.enableDemoAuth) && (
+                  {appConfig.demoMode && (
                     <div className="px-[14px] py-[10px] space-y-[8px]">
                       <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
-                        Demo Role Switcher (6 Roles)
+                        Demo Role Switcher (4 Roles)
                       </div>
                       <div className="grid grid-cols-2 gap-[6px]">
                         {ALL_ROLES.map((role) => {
@@ -427,9 +427,11 @@ export const AppShell: React.FC = () => {
                               key={org.id}
                               type="button"
                               onClick={async () => {
-                                await switchOrganisation(org.id);
+                                const nextSession = await switchOrganisation(org.id);
                                 setUserMenuOpen(false);
-                                navigate('/app/overview');
+                                if (nextSession) {
+                                  navigate(getRoleHomePath(nextSession.user.role));
+                                }
                               }}
                               className={`flex items-center gap-[6px] text-left px-[10px] py-[6px] rounded border text-[12px] ${
                                 active

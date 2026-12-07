@@ -52,15 +52,24 @@ export const TeamPage: React.FC = () => {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestContext || !inviteEmail.trim()) return;
-    await dataRepository.inviteMember(requestContext, { email: inviteEmail, role: inviteRole });
-    pushToast('Invitation link generated.', 'success');
-    setInviteEmail('');
-    setInviteOpen(false);
-    load();
+    try {
+      await dataRepository.inviteMember(requestContext, { email: inviteEmail.trim(), role: inviteRole });
+      pushToast('Invitation link generated.', 'success');
+      setInviteEmail('');
+      setInviteOpen(false);
+      load();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to send invitation.', 'error');
+    }
   };
 
+  const buildInviteLink = (inv: Invitation) =>
+    inv.inviteUrl.startsWith('http')
+      ? inv.inviteUrl
+      : `${window.location.origin}${inv.inviteUrl}`;
+
   const handleCopyInvite = (inv: Invitation) => {
-    navigator.clipboard?.writeText(inv.inviteUrl);
+    navigator.clipboard?.writeText(buildInviteLink(inv));
     setCopiedId(inv.id);
     window.setTimeout(() => setCopiedId(null), 2000);
   };
@@ -91,20 +100,27 @@ export const TeamPage: React.FC = () => {
   const handleSaveCrew = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestContext || !crewName.trim()) return;
-    await dataRepository.upsertCrew(requestContext, {
-      id: editingCrewId,
-      name: crewName,
-      memberIds: crewMemberIds,
-    });
-    pushToast('Crew saved.', 'success');
-    setCrewDrawerOpen(false);
-    load();
+    try {
+      await dataRepository.upsertCrew(requestContext, {
+        id: editingCrewId,
+        name: crewName,
+        memberIds: crewMemberIds,
+      });
+      pushToast('Crew saved.', 'success');
+      setCrewDrawerOpen(false);
+      load();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to save crew.', 'error');
+    }
   };
 
-  const crewCandidates = users.filter((u) => u.role === 'maintenance_crew' && u.status === 'active');
+  const crewCandidates = users.filter((u) => u.role === 'field_inspector' && u.status === 'active');
   const canManageAdmins = session ? hasPermission(session.user.role, 'team.manage_admins') : false;
   const assignableRoles = ALL_ROLES.filter(
     (r) => canManageAdmins || (r !== 'owner' && r !== 'admin')
+  );
+  const inviteableRoles = ALL_ROLES.filter(
+    (r) => r !== 'owner' && (canManageAdmins || r !== 'admin')
   );
 
   const columns: ColumnDef<User>[] = [
@@ -283,6 +299,9 @@ export const TeamPage: React.FC = () => {
                   <div className="font-mono text-[11px] text-on-surface-secondary">
                     Role: {ROLE_META[inv.role]?.label ?? inv.role}
                   </div>
+                  <div className="font-mono text-[11px] text-on-surface-secondary truncate max-w-[420px]">
+                    {buildInviteLink(inv)}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -334,7 +353,7 @@ export const TeamPage: React.FC = () => {
               onChange={(e) => setInviteRole(e.target.value as Role)}
               className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
             >
-              {assignableRoles.map((r) => (
+              {inviteableRoles.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_META[r].label}
                 </option>
@@ -372,7 +391,7 @@ export const TeamPage: React.FC = () => {
           </div>
           <div className="space-y-[6px]">
             <span className="block text-[13px] font-medium">
-              Maintenance Crew Members
+              Field Inspectors (optional — non-login crews supported)
             </span>
             {crewCandidates.map((u) => (
               <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">

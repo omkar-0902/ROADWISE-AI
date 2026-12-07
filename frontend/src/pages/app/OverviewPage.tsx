@@ -380,49 +380,51 @@ export const OverviewPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Verification Queue Summary */}
-              <div className="lg:col-span-4 border border-outline bg-surface p-[18px] space-y-[12px]">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-[17px] font-medium text-on-surface inline-flex items-center gap-[8px]">
-                    <CheckSquare className="w-[17px] h-[17px] text-[#1E6B52]" />
-                    Verification Queue
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/app/verification')}
-                    className="text-[13px] text-primary hover:underline"
-                  >
-                    Review queue
-                  </button>
-                </div>
-                <div className="divide-y divide-outline">
-                  {verificationQueue.slice(0, 5).map((v) => (
+              {/* Verification Queue Summary (Management only) */}
+              {hasPermission(session.user.role, 'verification.view_queue') && (
+                <div className="lg:col-span-4 border border-outline bg-surface p-[18px] space-y-[12px]">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-[17px] font-medium text-on-surface inline-flex items-center gap-[8px]">
+                      <CheckSquare className="w-[17px] h-[17px] text-[#1E6B52]" />
+                      Verification Queue
+                    </h2>
                     <button
-                      key={v.inspection.id}
                       type="button"
-                      onClick={() => navigate(`/app/verification/${v.inspection.id}`)}
-                      className="w-full py-[10px] text-left flex items-center justify-between gap-[8px] hover:bg-surface-soft px-[6px]"
+                      onClick={() => navigate('/app/verification')}
+                      className="text-[13px] text-primary hover:underline"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-[6px]">
-                          <SegmentTag>{v.inspection.code}</SegmentTag>
-                          <span className="text-[13px] font-medium truncate">{v.road.code}</span>
-                        </div>
-                        {v.inspection.unableToConfirmFlag && (
-                          <div className="inline-flex items-center gap-[4px] text-[11px] text-[#B54708] mt-[3px]">
-                            <AlertTriangle className="w-[11px] h-[11px]" />
-                            Unable to confirm flagged
-                          </div>
-                        )}
-                      </div>
-                      <StatusChip
-                        status={v.inspection.status}
-                        unableToConfirm={Boolean(v.inspection.unableToConfirmFlag)}
-                      />
+                      Review queue
                     </button>
-                  ))}
+                  </div>
+                  <div className="divide-y divide-outline">
+                    {verificationQueue.slice(0, 5).map((v) => (
+                      <button
+                        key={v.inspection.id}
+                        type="button"
+                        onClick={() => navigate(`/app/verification/${v.inspection.id}`)}
+                        className="w-full py-[10px] text-left flex items-center justify-between gap-[8px] hover:bg-surface-soft px-[6px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-[6px]">
+                            <SegmentTag>{v.inspection.code}</SegmentTag>
+                            <span className="text-[13px] font-medium truncate">{v.road.code}</span>
+                          </div>
+                          {v.inspection.unableToConfirmFlag && (
+                            <div className="inline-flex items-center gap-[4px] text-[11px] text-[#B54708] mt-[3px]">
+                              <AlertTriangle className="w-[11px] h-[11px]" />
+                              Unable to confirm flagged
+                            </div>
+                          )}
+                        </div>
+                        <StatusChip
+                          status={v.inspection.status}
+                          unableToConfirm={Boolean(v.inspection.unableToConfirmFlag)}
+                        />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </>

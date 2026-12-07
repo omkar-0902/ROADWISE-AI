@@ -7,6 +7,7 @@ import { ToastProvider } from './components/app/Toast';
 import { LandingPage } from './pages/LandingPage';
 import { SignInPage } from './pages/SignInPage';
 import { GetStartedPage } from './pages/GetStartedPage';
+import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { OverviewPage } from './pages/app/OverviewPage';
 
 const InspectionsListPage = lazy(() =>
@@ -68,6 +69,7 @@ export const App: React.FC = () => {
               {/* Auth & Onboarding */}
               <Route path="/sign-in" element={<SignInPage />} />
               <Route path="/get-started" element={<GetStartedPage />} />
+              <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
               {/* Authenticated Post-Login Application */}
               <Route
