@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckSquare, ExternalLink, RotateCcw, ScanSearch, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { hasPermission } from '../../auth/rbac';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
 import { EmptyState } from '../../components/app/EmptyState';
 import { ImageViewer } from '../../components/app/ImageViewer';
@@ -89,7 +89,7 @@ export const InspectionDetailPage: React.FC = () => {
   }
 
   const { inspection, road, submitter, priority, detections, repairTask, crew, verificationDecisions, recurrenceFlags } = data;
-  const isAdmin = session.user.role === 'administrator';
+  const isAdmin = isManagementRole(session.user.role);
   const canVerify = hasPermission(session.user.role, 'verification.decide');
 
   const handleStartReview = async () => {
@@ -351,7 +351,7 @@ export const InspectionDetailPage: React.FC = () => {
       <ConfirmDialog
         open={reopenOpen}
         title={`Reopen ${inspection.code}`}
-        description="Reopening a verified job returns it to the Administrator queue for reassignment. Please record a reason."
+        description="Reopening a verified job returns it to the Operations Manager / Admin queue for reassignment. Please record a reason."
         confirmLabel="Reopen job"
         destructive
         onConfirm={handleReopen}

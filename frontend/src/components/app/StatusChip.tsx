@@ -8,7 +8,6 @@ import {
   HelpCircle,
   RotateCcw,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import type { InspectionStatus } from '../../types/domain';
 
@@ -70,12 +69,6 @@ const STATUS_CONFIG: Record<
     text: 'text-[#B42318]',
     border: 'border-[#B42318]/30',
     Icon: AlertTriangle,
-  },
-  Closed: {
-    bg: 'bg-surface-soft',
-    text: 'text-on-surface-secondary',
-    border: 'border-outline',
-    Icon: XCircle,
   },
 };
 

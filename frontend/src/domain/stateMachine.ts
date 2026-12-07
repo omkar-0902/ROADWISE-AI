@@ -8,69 +8,64 @@ export interface TransitionRule {
   label: string;
 }
 
+const MANAGEMENT_ROLES: readonly Role[] = ['owner', 'admin', 'operations_manager'];
+
 export const STATUS_TRANSITIONS: readonly TransitionRule[] = [
   {
     from: 'New',
     to: 'Under Review',
-    allowedRoles: ['administrator'],
+    allowedRoles: MANAGEMENT_ROLES,
     label: 'Start review',
   },
   {
     from: 'Under Review',
     to: 'Assigned',
-    allowedRoles: ['administrator'],
+    allowedRoles: MANAGEMENT_ROLES,
     label: 'Assign repair',
-  },
-  {
-    from: 'Under Review',
-    to: 'Closed',
-    allowedRoles: ['administrator'],
-    requiresReason: true,
-    label: 'Close (no damage confirmed)',
   },
   {
     from: 'Assigned',
     to: 'In Progress',
-    allowedRoles: ['field_ops'],
+    allowedRoles: ['maintenance_crew'],
     label: 'Start repair work',
   },
   {
     from: 'In Progress',
     to: 'Awaiting Verification',
-    allowedRoles: ['field_ops'],
+    allowedRoles: ['maintenance_crew'],
     label: 'Submit for verification',
   },
   {
     from: 'Awaiting Verification',
     to: 'Verified',
-    allowedRoles: ['field_ops'],
+    allowedRoles: ['verification_officer'],
     requiresReason: true,
     label: 'Mark Verified',
   },
   {
     from: 'Awaiting Verification',
     to: 'Needs Rework',
-    allowedRoles: ['field_ops'],
+    allowedRoles: ['verification_officer'],
     requiresReason: true,
     label: 'Mark Needs Rework',
   },
   {
     from: 'Needs Rework',
     to: 'In Progress',
-    allowedRoles: ['field_ops'],
+    allowedRoles: ['maintenance_crew'],
     label: 'Resume repair work',
   },
   {
     from: 'Verified',
     to: 'Reopened',
-    allowedRoles: ['administrator'],
+    allowedRoles: MANAGEMENT_ROLES,
     requiresReason: true,
     label: 'Reopen job',
   },
   {
     from: 'Reopened',
     to: 'Assigned',
-    allowedRoles: ['administrator'],
+    allowedRoles: MANAGEMENT_ROLES,
     label: 'Reassign repair',
   },
 ];
@@ -167,7 +162,6 @@ export function isInspectionOverdue(
     return false;
   }
   const due = new Date(dueDate);
-  // Compare end-of-day UTC/local conservatively: overdue once today > dueDate day
   const dueEnd = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 23, 59, 59, 999);
   return now.getTime() > dueEnd.getTime();
 }

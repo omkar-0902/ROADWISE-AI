@@ -11,6 +11,7 @@ import { SegmentTag } from '../../components/app/SegmentTag';
 import { SkeletonBlock } from '../../components/app/Skeleton';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
+import { resolveMediaUrl } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { VerificationOutcome } from '../../types/domain';
@@ -149,7 +150,7 @@ export const VerificationPage: React.FC = () => {
                     idx === afterIdx ? 'border-primary' : 'border-outline'
                   }`}
                 >
-                  <img src={url} alt={`After ${idx + 1}`} className="w-[56px] h-[38px] object-cover" />
+                  <img src={resolveMediaUrl(url)} alt={`After ${idx + 1}`} className="w-[56px] h-[38px] object-cover" />
                 </button>
               ))}
             </div>
@@ -253,7 +254,7 @@ export const VerificationPage: React.FC = () => {
             <div className="border border-outline bg-surface p-[16px] text-[13px] text-on-surface-secondary">
               {canDecide
                 ? 'This job is not currently awaiting verification.'
-                : 'Administrator oversight mode: Field Operations Team records verification decisions.'}
+                : 'Oversight mode: Verification Officers record verification decisions.'}
             </div>
           )}
 

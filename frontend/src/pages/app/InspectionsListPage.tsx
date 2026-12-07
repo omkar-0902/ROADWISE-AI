@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, Plus, Search } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { hasPermission } from '../../auth/rbac';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { DataTable, type ColumnDef } from '../../components/app/DataTable';
 import { PageHeader } from '../../components/app/PageHeader';
 import { PriorityBar } from '../../components/app/PriorityBar';
@@ -11,7 +11,7 @@ import { SegmentTag } from '../../components/app/SegmentTag';
 import { SampleMark, StatusChip } from '../../components/app/StatusChip';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched, InspectionListFilters } from '../../services/repository/DataRepository';
-import type { InspectionStatus, PriorityBand, ResponsibilityType, Road } from '../../types/domain';
+import type { InspectionStatus, PriorityBand, ResponsibilityType, Road, Severity } from '../../types/domain';
 
 const ALL_STATUSES: InspectionStatus[] = [
   'New',
@@ -22,7 +22,6 @@ const ALL_STATUSES: InspectionStatus[] = [
   'Verified',
   'Needs Rework',
   'Reopened',
-  'Closed',
 ];
 
 export const InspectionsListPage: React.FC = () => {
@@ -38,6 +37,7 @@ export const InspectionsListPage: React.FC = () => {
 
   const search = searchParams.get('q') ?? '';
   const status = (searchParams.get('status') as InspectionStatus | 'ALL') ?? 'ALL';
+  const severity = (searchParams.get('severity') as Severity | 'ALL') ?? 'ALL';
   const priorityBand = (searchParams.get('priority') as PriorityBand | 'ALL') ?? 'ALL';
   const roadId = searchParams.get('roadId') ?? 'ALL';
   const responsibility = (searchParams.get('responsibility') as ResponsibilityType | 'ALL') ?? 'ALL';
@@ -67,6 +67,7 @@ export const InspectionsListPage: React.FC = () => {
         dataRepository.listInspections(requestContext, {
           search,
           status,
+          severity,
           priorityBand,
           roadId,
           responsibility,
@@ -85,7 +86,7 @@ export const InspectionsListPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [requestContext, search, status, priorityBand, roadId, responsibility, overdueOnly, sortBy, sortDir, page]);
+  }, [requestContext, search, status, severity, priorityBand, roadId, responsibility, overdueOnly, sortBy, sortDir, page]);
 
   useEffect(() => {
     loadData();
@@ -96,46 +97,20 @@ export const InspectionsListPage: React.FC = () => {
   const canExport = hasPermission(session.user.role, 'reports.export');
   const canCreate = hasPermission(session.user.role, 'inspection.create');
 
-  const handleExportCsv = () => {
-    const header = [
-      'ID',
-      'Road Code',
-      'Road Name',
-      'Responsibility',
-      'Latitude',
-      'Longitude',
-      'Inspection Date',
-      'Submitted By',
-      'Confirmed Detections',
-      'Status',
-      'Overdue',
-      'Priority Score',
-      'Priority Band',
-    ].join(',');
-    const lines = rows.map((r) =>
-      [
-        r.inspection.code,
-        r.road.code,
-        `"${r.road.name.replace(/"/g, '""')}"`,
-        r.road.responsibilityType,
-        r.inspection.latitude,
-        r.inspection.longitude,
-        r.inspection.inspectionDate,
-        `"${r.submitter.name}"`,
-        r.detections.filter((d) => d.reviewStatus === 'confirmed').length,
-        r.inspection.status,
-        r.isOverdue ? 'Yes' : 'No',
-        r.priority?.score ?? '',
-        r.priority?.band ?? '',
-      ].join(',')
-    );
-    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    if (!requestContext) return;
+    try {
+      const csv = await dataRepository.exportInspectionsCsv(requestContext);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export inspections CSV.');
+    }
   };
 
   const handleSort = (col: string) => {
@@ -232,11 +207,11 @@ export const InspectionsListPage: React.FC = () => {
     <div className="space-y-[18px]">
       <PageHeader
         eyebrow={
-          session.user.role === 'administrator'
+          isManagementRole(session.user.role)
             ? 'All Organisation Reports'
             : 'My & Scoped Inspections'
         }
-        title={session.user.role === 'administrator' ? 'Inspections & Reports' : 'My Inspections'}
+        title={isManagementRole(session.user.role) ? 'Inspections & Reports' : 'My Inspections'}
         subtitle="Search, filter, and inspect road damage reports across the maintenance lifecycle."
         actions={
           <>
@@ -265,7 +240,7 @@ export const InspectionsListPage: React.FC = () => {
       />
 
       {/* Filter bar */}
-      <div className="border border-outline bg-surface p-[12px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-[10px]">
+      <div className="border border-outline bg-surface p-[12px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-[10px]">
         <div className="relative lg:col-span-2">
           <Search className="w-[15px] h-[15px] text-on-surface-secondary absolute left-[10px] top-1/2 -translate-y-1/2" />
           <input
@@ -290,6 +265,18 @@ export const InspectionsListPage: React.FC = () => {
               {s}
             </option>
           ))}
+        </select>
+
+        <select
+          aria-label="Filter by severity"
+          value={severity}
+          onChange={(e) => updateParam('severity', e.target.value)}
+          className="px-[10px] py-[7px] border border-outline rounded text-[13px] bg-surface"
+        >
+          <option value="ALL">All severities</option>
+          <option value="High">High</option>
+          <option value="Moderate">Moderate</option>
+          <option value="Low">Low</option>
         </select>
 
         <select

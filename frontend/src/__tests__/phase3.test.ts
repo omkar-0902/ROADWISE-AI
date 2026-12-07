@@ -2,22 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { MockRepository } from '../services/repository/MockRepository';
 
 describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', () => {
-  const adminCtx = {
-    userId: 'usr-abc-adm1',
+  const opsCtx = {
+    userId: 'usr-abc-ops1',
     organisationId: 'org-abc',
-    role: 'administrator' as const,
+    role: 'operations_manager' as const,
   };
-  const fieldCtx = {
-    userId: 'usr-abc-fo1',
+  const crewCtx = {
+    userId: 'usr-abc-fo3',
     organisationId: 'org-abc',
-    role: 'field_ops' as const,
+    role: 'maintenance_crew' as const,
+  };
+  const verifierCtx = {
+    userId: 'usr-abc-fo2',
+    organisationId: 'org-abc',
+    role: 'verification_officer' as const,
   };
 
   it('blocks repair assignment on external roads', async () => {
     const repo = new MockRepository(false);
     // ins-403 is on road-04 (NH-44-EXT, external)
     await expect(
-      repo.assignRepair(adminCtx, 'ins-403', {
+      repo.assignRepair(opsCtx, 'ins-403', {
         crewId: 'crew-alpha',
         dueDate: '2026-12-20',
         notes: 'Should fail',
@@ -29,7 +34,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     const repo = new MockRepository(false);
 
     // 1. Assign eligible Under Review inspection (ins-404 on road-01)
-    const assigned = await repo.assignRepair(adminCtx, 'ins-404', {
+    const assigned = await repo.assignRepair(opsCtx, 'ins-404', {
       crewId: 'crew-alpha',
       dueDate: '2026-12-20',
       notes: 'Patch right lane cluster.',
@@ -38,7 +43,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     expect(assigned.repairTask?.crewId).toBe('crew-alpha');
 
     // 2. Crew starts repair work
-    const inProgress = await repo.updateRepairProgress(fieldCtx, assigned.repairTask!.id, {
+    const inProgress = await repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
       status: 'In Progress',
       notes: 'Milling started.',
     });
@@ -46,7 +51,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
 
     // 3. Submitting for verification without after photo is rejected
     await expect(
-      repo.updateRepairProgress(fieldCtx, assigned.repairTask!.id, {
+      repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
         status: 'Awaiting Verification',
         notes: 'Done',
         afterImageUrls: [],
@@ -54,7 +59,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     ).rejects.toMatchObject({ status: 400 });
 
     // 4. Submitting with after photo succeeds
-    const awaiting = await repo.updateRepairProgress(fieldCtx, assigned.repairTask!.id, {
+    const awaiting = await repo.updateRepairProgress(crewCtx, assigned.repairTask!.id, {
       status: 'Awaiting Verification',
       notes: 'Hot-mix compacted.',
       afterImageUrls: ['/images/road/rw-06-repair-after-1280.jpg'],
@@ -62,7 +67,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     expect(awaiting.inspection.status).toBe('Awaiting Verification');
 
     // 5. Unable to Confirm keeps status in Awaiting Verification and logs immutable decision
-    const unable = await repo.recordVerificationDecision(fieldCtx, 'ins-404', {
+    const unable = await repo.recordVerificationDecision(verifierCtx, 'ins-404', {
       outcome: 'Unable to Confirm',
       reason: 'Shadow obscures left edge.',
     });
@@ -71,7 +76,7 @@ describe('Phase 3 — Repair Assignment, Responsibility Gate & Verification', ()
     expect(unable.verificationDecisions).toHaveLength(1);
 
     // 6. Verified transitions status and appends second immutable decision
-    const verified = await repo.recordVerificationDecision(fieldCtx, 'ins-404', {
+    const verified = await repo.recordVerificationDecision(verifierCtx, 'ins-404', {
       outcome: 'Verified',
       reason: 'Daylight photo confirms flush surface.',
     });

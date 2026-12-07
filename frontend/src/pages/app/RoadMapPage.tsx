@@ -13,11 +13,11 @@ import {
 } from '../../components/app/RoadResponsibilityBadge';
 import { SegmentTag } from '../../components/app/SegmentTag';
 import { StatusChip } from '../../components/app/StatusChip';
-import { appConfig } from '../../config/appConfig';
+import { appConfig, resolveMediaUrl } from '../../config/appConfig';
 import { usePrefersReducedMotion } from '../../motion';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
-import type { PriorityBand, RecurrenceFlag, Road } from '../../types/domain';
+import type { InspectionMapMarker, PriorityBand, RecurrenceFlag, Road } from '../../types/domain';
 
 const BAND_COLORS: Record<PriorityBand, string> = {
   Critical: '#B42318',
@@ -58,7 +58,7 @@ export const RoadMapPage: React.FC = () => {
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
 
   const [roads, setRoads] = useState<Road[]>([]);
-  const [items, setItems] = useState<InspectionEnriched[]>([]);
+  const [markers, setMarkers] = useState<InspectionMapMarker[]>([]);
   const [recurrenceFlags, setRecurrenceFlags] = useState<RecurrenceFlag[]>([]);
   const [priorityFilter, setPriorityFilter] = useState<PriorityBand | 'ALL'>('ALL');
   const [selected, setSelected] = useState<InspectionEnriched | null>(null);
@@ -67,19 +67,19 @@ export const RoadMapPage: React.FC = () => {
     if (!requestContext) return;
     Promise.all([
       dataRepository.listRoads(requestContext),
-      dataRepository.listInspections(requestContext, { pageSize: 200 }),
+      dataRepository.listMapMarkers(requestContext),
       dataRepository.listRecurrenceFlags(requestContext),
-    ]).then(([roadList, insRes, recFlags]) => {
+    ]).then(([roadList, markerList, recFlags]) => {
       setRoads(roadList);
-      setItems(insRes.items);
+      setMarkers(markerList);
       setRecurrenceFlags(recFlags);
     });
   }, [requestContext]);
 
-  const filteredItems =
+  const filteredMarkers =
     priorityFilter === 'ALL'
-      ? items
-      : items.filter((i) => i.priority?.band === priorityFilter);
+      ? markers
+      : markers.filter((m) => m.priorityBand === priorityFilter);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -131,13 +131,13 @@ export const RoadMapPage: React.FC = () => {
 
     // Draw recurrence links
     for (const flag of recurrenceFlags) {
-      const a = items.find((i) => i.inspection.id === flag.newInspectionId);
-      const b = items.find((i) => i.inspection.id === flag.priorInspectionId);
+      const a = markers.find((m) => m.id === flag.newInspectionId);
+      const b = markers.find((m) => m.id === flag.priorInspectionId);
       if (a && b) {
         L.polyline(
           [
-            [a.inspection.latitude, a.inspection.longitude],
-            [b.inspection.latitude, b.inspection.longitude],
+            [a.latitude, a.longitude],
+            [b.latitude, b.longitude],
           ],
           { color: '#B54708', weight: 2, dashArray: '3 4' }
         ).addTo(group);
@@ -146,28 +146,36 @@ export const RoadMapPage: React.FC = () => {
 
     // Draw report markers
     const bounds: L.LatLngTuple[] = [];
-    for (const item of filteredItems) {
-      const band = item.priority?.band ?? 'Low';
-      const latLng: L.LatLngTuple = [item.inspection.latitude, item.inspection.longitude];
+    for (const m of filteredMarkers) {
+      const band = m.priorityBand ?? 'Low';
+      const latLng: L.LatLngTuple = [m.latitude, m.longitude];
       bounds.push(latLng);
       const marker = L.marker(latLng, {
-        icon: createMarkerIcon(band, selected?.inspection.id === item.inspection.id),
-        title: `${item.inspection.code} · ${item.road.code} (${band})`,
+        icon: createMarkerIcon(band, selected?.inspection.id === m.id),
+        title: `${m.code} · ${m.roadCode} (${band})`,
       });
-      marker.on('click', () => setSelected(item));
+      marker.on('click', () => {
+        if (!requestContext) return;
+        dataRepository.getInspection(requestContext, m.id).then((detail) => {
+          if (detail) setSelected(detail);
+        });
+      });
       marker.addTo(group);
     }
 
     if (bounds.length > 0 && !selected) {
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
     }
-  }, [roads, filteredItems, recurrenceFlags, items, selected]);
+  }, [roads, filteredMarkers, recurrenceFlags, markers, selected, requestContext]);
 
-  const handleSelectRow = (item: InspectionEnriched) => {
-    setSelected(item);
+  const handleSelectRow = (m: InspectionMapMarker) => {
+    if (!requestContext) return;
+    dataRepository.getInspection(requestContext, m.id).then((detail) => {
+      if (detail) setSelected(detail);
+    });
     const map = mapRef.current;
     if (map) {
-      const target: L.LatLngExpression = [item.inspection.latitude, item.inspection.longitude];
+      const target: L.LatLngExpression = [m.latitude, m.longitude];
       if (reduced) {
         map.setView(target, 15, { animate: false });
       } else {
@@ -189,7 +197,7 @@ export const RoadMapPage: React.FC = () => {
             onChange={(e) => setPriorityFilter(e.target.value as PriorityBand | 'ALL')}
             className="px-[10px] py-[7px] border border-outline rounded text-[13px] bg-surface"
           >
-            <option value="ALL">All priorities ({items.length})</option>
+            <option value="ALL">All priorities ({markers.length})</option>
             <option value="Critical">Critical (Diamond)</option>
             <option value="High">High (Triangle)</option>
             <option value="Medium">Medium (Square)</option>
@@ -232,29 +240,29 @@ export const RoadMapPage: React.FC = () => {
         {/* Synchronised Accessible List */}
         <div className="lg:col-span-4 border border-outline bg-surface flex flex-col max-h-[520px]">
           <div className="px-[14px] py-[10px] border-b border-outline bg-surface-soft font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
-            Visible Reports ({filteredItems.length})
+            Visible Reports ({filteredMarkers.length})
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-outline">
-            {filteredItems.map((item) => {
-              const isSel = selected?.inspection.id === item.inspection.id;
+            {filteredMarkers.map((m) => {
+              const isSel = selected?.inspection.id === m.id;
               return (
                 <button
-                  key={item.inspection.id}
+                  key={m.id}
                   type="button"
-                  onClick={() => handleSelectRow(item)}
+                  onClick={() => handleSelectRow(m)}
                   className={`w-full text-left px-[14px] py-[10px] space-y-[4px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                     isSel ? 'bg-primary-tint/60' : 'hover:bg-surface-soft'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-[8px]">
-                    <SegmentTag>{item.inspection.code}</SegmentTag>
-                    <StatusChip status={item.inspection.status} isOverdue={item.isOverdue} />
+                    <SegmentTag>{m.code}</SegmentTag>
+                    <StatusChip status={m.status} isOverdue={m.isOverdue} />
                   </div>
                   <div className="text-[13px] font-medium text-on-surface">
-                    {item.road.code} · {item.road.name}
+                    {m.roadCode} · {m.roadName}
                   </div>
                   <div className="font-mono text-[11px] text-on-surface-secondary">
-                    {item.priority ? `${item.priority.band} (${item.priority.score}/100)` : 'Unscored'}
+                    {m.priorityBand ? `${m.priorityBand} (${m.priorityScore}/100)` : 'Unscored'}
                   </div>
                 </button>
               );
@@ -286,7 +294,7 @@ export const RoadMapPage: React.FC = () => {
           <div className="space-y-[16px]">
             <div className="bg-asphalt-950 border border-asphalt-700 p-[4px]">
               <img
-                src={selected.inspection.imageUrl}
+                src={resolveMediaUrl(selected.inspection.imageUrl)}
                 alt={selected.inspection.code}
                 className="w-full h-[200px] object-cover rounded-none"
               />

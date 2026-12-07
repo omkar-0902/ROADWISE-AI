@@ -1,9 +1,15 @@
 /**
  * Core domain types for ROADWISE AI post-login application.
- * Two-role model: 'administrator' and 'field_ops'.
+ * Six-role model aligned with FastAPI backend RBAC.
  */
 
-export type Role = 'administrator' | 'field_ops';
+export type Role =
+  | 'owner'
+  | 'admin'
+  | 'operations_manager'
+  | 'field_inspector'
+  | 'maintenance_crew'
+  | 'verification_officer';
 
 export type MemberStatus = 'active' | 'invited' | 'deactivated';
 
@@ -19,8 +25,7 @@ export type InspectionStatus =
   | 'Awaiting Verification'
   | 'Verified'
   | 'Needs Rework'
-  | 'Reopened'
-  | 'Closed';
+  | 'Reopened';
 
 export type Severity = 'Low' | 'Moderate' | 'High';
 
@@ -73,6 +78,17 @@ export interface User {
   isSample: boolean;
 }
 
+export interface SubmitterSummary {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export interface CrewSummary {
+  id: string;
+  name: string;
+}
+
 export interface Crew {
   id: string;
   organisationId: string;
@@ -86,6 +102,7 @@ export interface Invitation {
   id: string;
   organisationId: string;
   email: string;
+  name?: string;
   role: Role;
   token: string;
   inviteUrl: string;
@@ -144,13 +161,12 @@ export interface Inspection {
   submittedBy: string;
   submittedAt: string;
   status: InspectionStatus;
-  /** Always reviewer-set; never labelled as AI output */
+  /** Always human-set/overridden */
   severity: Severity | null;
-  /** Reserved for future model documentation; stays null */
+  /** Model overall_severity suggestion mapped to UI severity */
   aiSuggestedSeverity: Severity | null;
   sensitivePlaces: SensitivePlaceType[];
   sensitivePlaceNote?: string;
-  closedReason?: string;
   unableToConfirmFlag?: {
     reason: string;
     decidedBy: string;
@@ -163,13 +179,15 @@ export interface DetectionRun {
   id: string;
   organisationId: string;
   inspectionId: string;
-  provider: 'mock' | 'http';
+  provider: 'mock' | 'http' | 'ml';
   modelName: string;
   modelVersion: string;
   status: DetectionRunStatus;
   durationMs?: number;
   errorMessage?: string;
   annotatedImageUrl?: string;
+  noDetectionMessage?: string;
+  mock?: boolean;
   rawResponse?: unknown;
   createdAt: string;
   isSample: boolean;
@@ -183,6 +201,8 @@ export interface Detection {
   source: 'model' | 'reviewer';
   classLabel: string;
   confidence: number | null;
+  areaPercent?: number | null;
+  severity?: Severity | null;
   bbox: NormalizedBbox;
   originalBbox?: NormalizedBbox;
   reviewStatus: DetectionReviewStatus;
@@ -221,6 +241,7 @@ export interface RepairTask {
   contractOverrideNote?: string;
   status: InspectionStatus;
   notes: string;
+  isOverdue?: boolean;
   isSample: boolean;
 }
 
@@ -263,6 +284,14 @@ export interface RecurrenceFlag {
   reason?: string;
   createdAt: string;
   isSample: boolean;
+  newInspectionCode?: string;
+  priorInspectionCode?: string;
+  priorInspectionDate?: string;
+  priorRepairStatus?: string;
+  priorRepairDueDate?: string;
+  priorAfterImageUrls?: string[];
+  roadCode?: string;
+  roadName?: string;
 }
 
 export interface ActivityEvent {
@@ -298,6 +327,7 @@ export interface Notification {
 export interface AuthSession {
   user: User;
   organisation: Organisation;
+  accessToken: string | null;
   isDemoMode: boolean;
 }
 
@@ -306,4 +336,39 @@ export interface PaginatedResult<T> {
   total: number;
   page: number;
   pageSize: number;
+}
+
+export interface InspectionMapMarker {
+  id: string;
+  code: string;
+  latitude: number;
+  longitude: number;
+  priorityScore: number;
+  priorityBand: PriorityBand;
+  status: InspectionStatus;
+  severity: Severity | null;
+  aiSuggestedSeverity: Severity | null;
+  roadId: string;
+  roadCode: string;
+  roadName: string;
+  responsibilityType: ResponsibilityType;
+  isRepairEligible: boolean;
+  isOverdue: boolean;
+}
+
+export interface AnalyticsSummary {
+  orgId: string;
+  totalInspections: number;
+  byStatus: Record<string, number>;
+  byPriorityBand: Record<string, number>;
+  byVerificationOutcome: Record<string, number>;
+  byDetectionReviewStatus: Record<string, number>;
+  highOrCriticalCount: number;
+  pendingRepairsCount: number;
+  overdueRepairsCount: number;
+  awaitingVerificationCount: number;
+  verifiedCount: number;
+  pendingRecurrenceFlags: number;
+  confirmedRecurrenceFlags: number;
+  possibleRecurrenceCases: number;
 }

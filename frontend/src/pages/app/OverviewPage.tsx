@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CheckSquare, ClipboardList, Plus, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { hasPermission } from '../../auth/rbac';
+import { hasPermission, isManagementRole, ROLE_META } from '../../auth/rbac';
 import { LedgerStrip } from '../../components/app/LedgerStrip';
 import { LifecycleRibbon, type LifecycleCounts } from '../../components/app/LifecycleRibbon';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -31,14 +31,21 @@ export const OverviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!requestContext) return;
+    if (!requestContext || !session) return;
     setLoading(true);
+    const canViewOrgActivity = hasPermission(session.user.role, 'activity.view_org');
+    const canViewAssignments =
+      hasPermission(session.user.role, 'inspection.create') ||
+      hasPermission(session.user.role, 'inspection.assign');
+
     Promise.all([
       dataRepository.listInspections(requestContext, { pageSize: 200 }),
       dataRepository.listRecurrenceFlags(requestContext),
-      dataRepository.listInspectionAssignments(requestContext),
+      canViewAssignments
+        ? dataRepository.listInspectionAssignments(requestContext)
+        : Promise.resolve([]),
       dataRepository.listRoads(requestContext),
-      dataRepository.listActivity(requestContext),
+      canViewOrgActivity ? dataRepository.listActivity(requestContext) : Promise.resolve([]),
     ])
       .then(([insRes, recFlags, asgs, roadList, act]) => {
         setItems(insRes.items);
@@ -48,11 +55,11 @@ export const OverviewPage: React.FC = () => {
         setActivity(act.slice(0, 6));
       })
       .finally(() => setLoading(false));
-  }, [requestContext]);
+  }, [requestContext, session]);
 
   if (!session) return null;
 
-  const isAdmin = session.user.role === 'administrator';
+  const isAdmin = isManagementRole(session.user.role);
 
   const counts: LifecycleCounts = {
     New: items.filter((i) => i.inspection.status === 'New').length,
@@ -106,7 +113,11 @@ export const OverviewPage: React.FC = () => {
   return (
     <div className="space-y-[20px]">
       <PageHeader
-        eyebrow={isAdmin ? 'Administrator · Organisation Overview' : 'Field Operations Team · My Work'}
+        eyebrow={
+          isAdmin
+            ? `${ROLE_META[session.user.role].label} · Organisation Overview`
+            : `${ROLE_META[session.user.role].label} · My Work`
+        }
         title={isAdmin ? session.organisation.name : `My Work · ${session.user.name}`}
         subtitle={
           isAdmin

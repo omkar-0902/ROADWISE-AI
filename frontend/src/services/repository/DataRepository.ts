@@ -1,10 +1,14 @@
 import type {
   ActivityEvent,
+  AnalyticsSummary,
+  AuthSession,
   Crew,
+  CrewSummary,
   Detection,
   DetectionRun,
   Inspection,
   InspectionAssignment,
+  InspectionMapMarker,
   InspectionStatus,
   Invitation,
   NormalizedBbox,
@@ -21,6 +25,7 @@ import type {
   Role,
   SensitivePlaceType,
   Severity,
+  SubmitterSummary,
   User,
   VerificationDecision,
   VerificationOutcome,
@@ -28,7 +33,7 @@ import type {
 
 export class RepositoryError extends Error {
   constructor(
-    public readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'VALIDATION' | 'CONFLICT',
+    public readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'VALIDATION' | 'CONFLICT' | 'UNAUTHORIZED' | 'UNAVAILABLE',
     public readonly status: number,
     message: string
   ) {
@@ -41,11 +46,12 @@ export interface InspectionListFilters {
   search?: string;
   status?: InspectionStatus | 'ALL';
   priorityBand?: PriorityBand | 'ALL';
+  severity?: Severity | 'ALL';
   roadId?: string | 'ALL';
   responsibility?: ResponsibilityType | 'ALL';
   overdueOnly?: boolean;
   submittedBy?: string | 'ALL';
-  sortBy?: 'submittedAt' | 'priorityScore' | 'status' | 'code';
+  sortBy?: 'submittedAt' | 'priorityScore' | 'status' | 'code' | 'inspectionDate' | 'severity';
   sortDir?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
@@ -54,12 +60,13 @@ export interface InspectionListFilters {
 export interface InspectionEnriched {
   inspection: Inspection;
   road: Road;
-  submitter: User;
+  submitter: SubmitterSummary | User;
+  isRepairEligible?: boolean;
   priority: PrioritySnapshot | null;
   detections: Detection[];
   latestRun: DetectionRun | null;
   repairTask: RepairTask | null;
-  crew: Crew | null;
+  crew: CrewSummary | Crew | null;
   evidence: RepairEvidence | null;
   verificationDecisions: VerificationDecision[];
   recurrenceFlags: RecurrenceFlag[];
@@ -81,6 +88,16 @@ export interface CreateInspectionInput {
   sensitivePlaces?: SensitivePlaceType[];
   sensitivePlaceNote?: string;
   assignmentId?: string;
+  runAiDetection?: boolean;
+}
+
+export interface UploadedImageResult {
+  imageUrl: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  imageWidth: number;
+  imageHeight: number;
 }
 
 export interface RequestContext {
@@ -90,7 +107,21 @@ export interface RequestContext {
 }
 
 export interface DataRepository {
-  // Organisations & Auth helpers
+  // Organisations & Auth
+  login(email: string, password: string): Promise<AuthSession>;
+  registerWorkspace(input: {
+    organisationName: string;
+    region: string;
+    adminName: string;
+    adminEmail: string;
+    password: string;
+  }): Promise<AuthSession>;
+  acceptInvite(input: {
+    token: string;
+    name: string;
+    password: string;
+  }): Promise<AuthSession>;
+  restoreSession(token: string): Promise<AuthSession>;
   listDemoOrganisations(): Promise<Organisation[]>;
   listDemoUsers(organisationId: string): Promise<User[]>;
   getOrganisation(ctx: RequestContext): Promise<Organisation>;
@@ -103,24 +134,25 @@ export interface DataRepository {
     region: string;
     adminName: string;
     adminEmail: string;
-  }): Promise<{ organisation: Organisation; user: User }>;
+    password?: string;
+  }): Promise<{ organisation: Organisation; user: User; accessToken?: string | null }>;
 
-  // Inspections
+  // Uploads & Inspections
+  uploadImage(ctx: RequestContext, file: File): Promise<UploadedImageResult>;
   listInspections(
     ctx: RequestContext,
     filters?: InspectionListFilters
   ): Promise<PaginatedResult<InspectionEnriched>>;
+  listMapMarkers(
+    ctx: RequestContext,
+    filters?: Omit<InspectionListFilters, 'page' | 'pageSize' | 'sortBy' | 'sortDir'>
+  ): Promise<InspectionMapMarker[]>;
   getInspection(ctx: RequestContext, inspectionId: string): Promise<InspectionEnriched>;
   createInspection(
     ctx: RequestContext,
     input: CreateInspectionInput
   ): Promise<InspectionEnriched>;
   startReview(ctx: RequestContext, inspectionId: string): Promise<InspectionEnriched>;
-  closeInspection(
-    ctx: RequestContext,
-    inspectionId: string,
-    reason: string
-  ): Promise<InspectionEnriched>;
   updateReviewInputs(
     ctx: RequestContext,
     inspectionId: string,
@@ -133,6 +165,7 @@ export interface DataRepository {
   ): Promise<InspectionEnriched>;
 
   // Detections
+  runServerDetection(ctx: RequestContext, inspectionId: string): Promise<InspectionEnriched>;
   saveDetectionRun(
     ctx: RequestContext,
     inspectionId: string,
@@ -159,7 +192,8 @@ export interface DataRepository {
     ctx: RequestContext,
     inspectionId: string,
     bbox: NormalizedBbox,
-    classLabel?: string
+    classLabel?: string,
+    severity?: Severity | null
   ): Promise<Detection>;
 
   // Inspection Assignments
@@ -226,7 +260,7 @@ export interface DataRepository {
   listInvitations(ctx: RequestContext): Promise<Invitation[]>;
   inviteMember(
     ctx: RequestContext,
-    input: { email: string; role: Role }
+    input: { email: string; role: Role; name?: string }
   ): Promise<Invitation>;
   updateMemberRole(ctx: RequestContext, userId: string, role: Role): Promise<User>;
   setMemberStatus(
@@ -239,11 +273,10 @@ export interface DataRepository {
     input: { id?: string; name: string; memberIds: string[] }
   ): Promise<Crew>;
 
-  // Activity & Notifications
-  listActivity(
-    ctx: RequestContext,
-    entityId?: string
-  ): Promise<ActivityEvent[]>;
+  // Analytics, Activity & Notifications
+  getAnalyticsSummary(ctx: RequestContext): Promise<AnalyticsSummary>;
+  exportInspectionsCsv(ctx: RequestContext): Promise<string>;
+  listActivity(ctx: RequestContext, entityId?: string): Promise<ActivityEvent[]>;
   listNotifications(ctx: RequestContext): Promise<Notification[]>;
   markNotificationRead(ctx: RequestContext, notificationId: string): Promise<void>;
   markAllNotificationsRead(ctx: RequestContext): Promise<void>;

@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { ConfirmDialog } from '../../components/app/ConfirmDialog';
+import { isManagementRole } from '../../auth/rbac';
 import { EmptyState } from '../../components/app/EmptyState';
 import { ImageViewer } from '../../components/app/ImageViewer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -20,6 +20,7 @@ import { SegmentTag } from '../../components/app/SegmentTag';
 import { SkeletonBlock } from '../../components/app/Skeleton';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
+import { appConfig } from '../../config/appConfig';
 import { dataRepository, detectionProvider } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type {
@@ -50,8 +51,6 @@ export const DetectionWorkspacePage: React.FC = () => {
 
   const [severity, setSeverity] = useState<Severity | null>(null);
   const [sensitivePlaces, setSensitivePlaces] = useState<SensitivePlaceType[]>([]);
-  const [closeOpen, setCloseOpen] = useState(false);
-  const [closeReason, setCloseReason] = useState('No damage confirmed after manual review.');
 
   const autorunDone = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -107,6 +106,18 @@ export const DetectionWorkspacePage: React.FC = () => {
       setRunState('queued');
 
       try {
+        if (!appConfig.useMock) {
+          setRunState('processing');
+          const updated = await dataRepository.runServerDetection(
+            requestContext,
+            target.inspection.id
+          );
+          setData(updated);
+          setSeverity(updated.inspection.severity);
+          setRunState(updated.detections.length > 0 ? 'completed' : 'empty');
+          return;
+        }
+
         const result = await detectionProvider.detect(
           {
             imageFile,
@@ -175,6 +186,9 @@ export const DetectionWorkspacePage: React.FC = () => {
       next.delete('autorun');
       next.delete('sim');
       setSearchParams(next, { replace: true });
+      if (!appConfig.useMock && data.latestRun) {
+        return;
+      }
       executeDetection(data, sim, imageFile);
     }
   }, [searchParams, setSearchParams, data, location.state, executeDetection]);
@@ -214,7 +228,7 @@ export const DetectionWorkspacePage: React.FC = () => {
   }
 
   const { inspection, road, detections, latestRun, priority } = data;
-  const isAdmin = session.user.role === 'administrator';
+  const isAdmin = isManagementRole(session.user.role);
   const confirmedCount = detections.filter((d) => d.reviewStatus === 'confirmed').length;
   const pendingIds = detections.filter((d) => d.reviewStatus === 'pending').map((d) => d.id);
 
@@ -275,22 +289,6 @@ export const DetectionWorkspacePage: React.FC = () => {
       pushToast(`${inspection.code} moved to Under Review.`, 'success');
     } else {
       pushToast('Detection review saved.', 'success');
-    }
-  };
-
-  const handleClose = async () => {
-    if (!requestContext) return;
-    try {
-      const updated = await dataRepository.closeInspection(
-        requestContext,
-        inspection.id,
-        closeReason
-      );
-      setData(updated);
-      setCloseOpen(false);
-      pushToast(`${inspection.code} closed.`, 'info');
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Unable to close.', 'error');
     }
   };
 
@@ -473,15 +471,6 @@ export const DetectionWorkspacePage: React.FC = () => {
                 >
                   Add detection manually
                 </button>
-                {isAdmin && inspection.status === 'Under Review' && (
-                  <button
-                    type="button"
-                    onClick={() => setCloseOpen(true)}
-                    className="px-[10px] py-[6px] rounded border border-outline text-[12px] font-medium hover:bg-surface-soft"
-                  >
-                    Close (no damage)
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -589,7 +578,7 @@ export const DetectionWorkspacePage: React.FC = () => {
               <label htmlFor="rev-severity" className="block text-[13px] font-medium text-on-surface">
                 Severity{' '}
                 <span className="font-mono text-[11px] text-on-surface-secondary font-normal">
-                  (Reviewer-set · Not AI output)
+                  (Reviewer-set{inspection.aiSuggestedSeverity ? ` · AI suggestion: ${inspection.aiSuggestedSeverity}` : ''})
                 </span>
               </label>
               <select
@@ -637,15 +626,6 @@ export const DetectionWorkspacePage: React.FC = () => {
             <div className="pt-[6px] flex flex-wrap items-center justify-between gap-[8px]">
               <StatusChip status={inspection.status} />
               <div className="flex flex-wrap gap-[8px]">
-                {isAdmin && confirmedCount === 0 && inspection.status === 'Under Review' && (
-                  <button
-                    type="button"
-                    onClick={() => setCloseOpen(true)}
-                    className="px-[12px] py-[8px] rounded border border-outline text-[13px] font-medium hover:bg-surface-soft"
-                  >
-                    Close report
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={handleConfirmAndMoveToReview}
@@ -660,22 +640,6 @@ export const DetectionWorkspacePage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={closeOpen}
-        title={`Close ${inspection.code}`}
-        description="Close this inspection because no road damage was confirmed. A reason is required."
-        confirmLabel="Close inspection"
-        onConfirm={handleClose}
-        onCancel={() => setCloseOpen(false)}
-      >
-        <textarea
-          rows={3}
-          value={closeReason}
-          onChange={(e) => setCloseReason(e.target.value)}
-          className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
-        />
-      </ConfirmDialog>
     </div>
   );
 };
