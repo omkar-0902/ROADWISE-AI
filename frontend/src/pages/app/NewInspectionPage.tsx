@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Camera, Compass, MapPin, Upload } from 'lucide-react';
+import { AlertTriangle, Camera, Compass, MapPin, Upload } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader } from '../../components/app/PageHeader';
 import { ResponsibilityDisclaimer } from '../../components/app/RoadResponsibilityBadge';
 import { useToast } from '../../components/app/Toast';
 import { appConfig } from '../../config/appConfig';
-import { dataRepository, detectionProvider } from '../../services';
+import { dataRepository } from '../../services';
 import type { Road, Severity } from '../../types/domain';
 
 const SAMPLE_PHOTOS = [
@@ -35,6 +35,8 @@ export const NewInspectionPage: React.FC = () => {
   const { pushToast } = useToast();
 
   const [roads, setRoads] = useState<Road[]>([]);
+  const [roadsLoading, setRoadsLoading] = useState(true);
+  const [roadsError, setRoadsError] = useState<string | null>(null);
   const [roadId, setRoadId] = useState(searchParams.get('roadId') ?? '');
   const assignmentId = searchParams.get('assignmentId') ?? undefined;
 
@@ -49,17 +51,32 @@ export const NewInspectionPage: React.FC = () => {
   const [chainage, setChainage] = useState('CH 0+240');
   const [inspectionDate, setInspectionDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
-  const [severity, setSeverity] = useState<Severity | ''>('Moderate');
-  const [simulateOutcome, setSimulateOutcome] = useState<'auto' | 'empty' | 'error' | 'timeout'>('auto');
+  const [severity, setSeverity] = useState<Severity | ''>('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
+  const loadRoads = React.useCallback(async () => {
     if (!requestContext) return;
-    dataRepository.listRoads(requestContext).then((list) => {
-      setRoads(list);
-      if (!roadId && list[0]) setRoadId(list[0].id);
-    });
-  }, [requestContext, roadId]);
+    setRoadsLoading(true);
+    setRoadsError(null);
+    try {
+      const list = await dataRepository.listRoads(requestContext);
+      const sorted = [...list].sort((a, b) => {
+        const aExt = a.responsibilityType === 'external' ? 1 : 0;
+        const bExt = b.responsibilityType === 'external' ? 1 : 0;
+        if (aExt !== bExt) return aExt - bExt;
+        return a.code.localeCompare(b.code);
+      });
+      setRoads(sorted);
+    } catch (err) {
+      setRoadsError(err instanceof Error ? err.message : 'Unable to load roads.');
+    } finally {
+      setRoadsLoading(false);
+    }
+  }, [requestContext]);
+
+  useEffect(() => {
+    loadRoads();
+  }, [loadRoads]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError(null);
@@ -107,38 +124,35 @@ export const NewInspectionPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!requestContext || !roadId) return;
+    if (!requestContext) return;
+    if (!roadId) {
+      pushToast('Select a road / segment before submitting.', 'error');
+      return;
+    }
     setSubmitting(true);
 
     try {
-      let finalImageUrl = imageUrl;
-      let finalWidth = imageDims.w;
-      let finalHeight = imageDims.h;
-
-      if (!appConfig.useMock) {
-        let fileToUpload = imageFile;
-        if (!fileToUpload && imageUrl.startsWith('/')) {
-          const sampleRes = await fetch(imageUrl);
-          if (sampleRes.ok) {
-            const blob = await sampleRes.blob();
-            const name = imageUrl.split('/').pop() || 'sample.jpg';
-            fileToUpload = new File([blob], name, { type: blob.type || 'image/jpeg' });
-          }
-        }
-        if (fileToUpload) {
-          const uploaded = await dataRepository.uploadImage(requestContext, fileToUpload);
-          finalImageUrl = uploaded.imageUrl;
-          finalWidth = uploaded.imageWidth;
-          finalHeight = uploaded.imageHeight;
+      let fileToUpload = imageFile;
+      if (!fileToUpload && imageUrl.startsWith('/')) {
+        const sampleRes = await fetch(imageUrl);
+        if (sampleRes.ok) {
+          const blob = await sampleRes.blob();
+          const name = imageUrl.split('/').pop() || 'sample.jpg';
+          fileToUpload = new File([blob], name, { type: blob.type || 'image/jpeg' });
         }
       }
+      if (!fileToUpload) {
+        throw new Error('Select or upload a road inspection photo before submitting.');
+      }
+
+      const uploaded = await dataRepository.uploadImage(requestContext, fileToUpload);
 
       const created = await dataRepository.createInspection(requestContext, {
         roadId,
         chainage,
-        imageUrl: finalImageUrl,
-        imageWidth: finalWidth,
-        imageHeight: finalHeight,
+        imageUrl: uploaded.imageUrl,
+        imageWidth: uploaded.imageWidth || imageDims.w,
+        imageHeight: uploaded.imageHeight || imageDims.h,
         latitude: Number(latitude) || 12.9716,
         longitude: Number(longitude) || 77.5946,
         locationSource,
@@ -149,21 +163,13 @@ export const NewInspectionPage: React.FC = () => {
         runAiDetection: true,
       });
 
-      pushToast(`Inspection ${created.inspection.code} saved. Starting AI detection…`, 'success');
-
-      // Navigate immediately to AI Detection Workspace with simulation param if chosen
-      navigate(
-        `/app/detection/${created.inspection.id}?autorun=1&sim=${simulateOutcome}`,
-        { state: { imageFile } }
-      );
+      pushToast(`Inspection ${created.inspection.code} saved. Opening AI detection workspace…`, 'success');
+      navigate(`/app/detection/${created.inspection.id}`);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Submission failed.', 'error');
       setSubmitting(false);
     }
   };
-
-  // Run a quick background check to ensure detectionProvider is referenced cleanly
-  void detectionProvider;
 
   return (
     <div className="max-w-[820px] mx-auto space-y-[20px]">
@@ -187,16 +193,38 @@ export const NewInspectionPage: React.FC = () => {
               <select
                 id="ins-road"
                 required
+                disabled={roadsLoading || roads.length === 0}
                 value={roadId}
                 onChange={(e) => setRoadId(e.target.value)}
-                className="w-full px-[12px] py-[10px] border border-outline rounded text-[14px] bg-surface"
+                className="w-full px-[12px] py-[10px] border border-outline rounded text-[14px] bg-surface disabled:opacity-60"
               >
+                <option value="">
+                  {roadsLoading ? 'Loading roads…' : 'Select a road / segment…'}
+                </option>
                 {roads.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.code} · {r.name} ({r.responsibilityType})
+                    {r.code} · {r.name} —{' '}
+                    {r.responsibilityType === 'external'
+                      ? 'External (observation only)'
+                      : r.responsibilityType}
                   </option>
                 ))}
               </select>
+              {roadsError && (
+                <div className="mt-[6px] flex items-center justify-between gap-[8px] text-[12px] text-[#B42318]">
+                  <span className="inline-flex items-center gap-[4px]">
+                    <AlertTriangle className="w-[13px] h-[13px]" />
+                    {roadsError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadRoads}
+                    className="underline font-medium"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
             <div>
               <label htmlFor="ins-chainage" className="block text-[14px] font-medium mb-[4px]">
@@ -334,7 +362,7 @@ export const NewInspectionPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="ins-sev" className="block text-[14px] font-medium mb-[4px]">
-                Proposed Severity (Human-set)
+                Initial Severity Override (Optional · AI suggestion runs on submit)
               </label>
               <select
                 id="ins-sev"
@@ -342,6 +370,7 @@ export const NewInspectionPage: React.FC = () => {
                 onChange={(e) => setSeverity(e.target.value as Severity | '')}
                 className="w-full px-[12px] py-[9px] border border-outline rounded text-[14px] bg-surface"
               >
+                <option value="">Not set yet (use AI suggestion on review)</option>
                 <option value="Low">Low</option>
                 <option value="Moderate">Moderate</option>
                 <option value="High">High</option>
@@ -364,25 +393,13 @@ export const NewInspectionPage: React.FC = () => {
           </div>
 
           <div className="pt-[8px] border-t border-outline flex flex-wrap items-center justify-between gap-[10px]">
-            <label className="inline-flex items-center gap-[8px] text-[12px] text-on-surface-secondary">
-              <span>Placeholder AI run mode:</span>
-              <select
-                value={simulateOutcome}
-                onChange={(e) =>
-                  setSimulateOutcome(e.target.value as 'auto' | 'empty' | 'error' | 'timeout')
-                }
-                className="px-[8px] py-[4px] border border-outline rounded bg-surface text-on-surface font-mono text-[11px]"
-              >
-                <option value="auto">Deterministic potholes</option>
-                <option value="empty">No detections found</option>
-                <option value="error">Provider error</option>
-                <option value="timeout">Timeout</option>
-              </select>
-            </label>
+            <span className="text-[12px] text-on-surface-secondary">
+              AI pothole detection will run automatically on upload and attach an advisory severity.
+            </span>
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !roadId}
               className="inline-flex items-center gap-[8px] px-[18px] py-[11px] rounded bg-primary text-on-primary text-[15px] font-medium hover:bg-primary-hover disabled:opacity-50"
             >
               <Upload className="w-[16px] h-[16px]" />

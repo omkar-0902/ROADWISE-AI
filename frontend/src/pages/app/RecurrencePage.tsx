@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, GitCompare, MapPin, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, GitCompare, MapPin, XCircle } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission } from '../../auth/rbac';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
@@ -25,6 +25,7 @@ export const RecurrencePage: React.FC = () => {
   const [selectedFlag, setSelectedFlag] = useState<RecurrenceFlag | null>(null);
   const [statusFilter, setStatusFilter] = useState<RecurrenceStatus | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [decisionModal, setDecisionModal] = useState<'confirmed' | 'rejected' | null>(null);
   const [reason, setReason] = useState('');
@@ -32,6 +33,7 @@ export const RecurrencePage: React.FC = () => {
   const load = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
+    setError(null);
     try {
       const [flagList, insRes] = await Promise.all([
         dataRepository.listRecurrenceFlags(requestContext),
@@ -44,6 +46,8 @@ export const RecurrencePage: React.FC = () => {
       setSelectedFlag((prev) =>
         prev ? flagList.find((f) => f.id === prev.id) ?? flagList[0] ?? null : flagList[0] ?? null
       );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load recurrence flags.');
     } finally {
       setLoading(false);
     }
@@ -114,6 +118,25 @@ export const RecurrencePage: React.FC = () => {
           </select>
         }
       />
+
+      {error && (
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={load}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {visibleFlags.length === 0 ? (
         <EmptyState

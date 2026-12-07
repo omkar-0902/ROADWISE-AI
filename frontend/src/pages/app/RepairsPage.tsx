@@ -14,12 +14,10 @@ import {
 import { SegmentTag } from '../../components/app/SegmentTag';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
-import { appConfig, resolveMediaUrl } from '../../config/appConfig';
+import { resolveMediaUrl } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { Crew } from '../../types/domain';
-
-const SAMPLE_AFTER_PHOTO = '/images/road/rw-06-repair-after-1280.jpg';
 
 export const RepairsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
@@ -83,10 +81,15 @@ export const RepairsPage: React.FC = () => {
 
   if (!session) return null;
   const isAdmin = isManagementRole(session.user.role);
+  const canAssign = hasPermission(session.user.role, 'repair.assign');
+  const canReassign = hasPermission(session.user.role, 'repair.reassign');
+  const canUpdateProgress = hasPermission(session.user.role, 'repair.update_progress');
 
-  const assignable = items.filter(
+  const reviewQueue = items.filter(
     (i) => i.inspection.status === 'Under Review' || i.inspection.status === 'Reopened'
   );
+  const assignable = reviewQueue.filter((i) => i.road.responsibilityType !== 'external');
+  const externalObservations = reviewQueue.filter((i) => i.road.responsibilityType === 'external');
   const activeAndDone = items.filter((i) => i.repairTask !== null);
 
   const isContractExpired = (item: InspectionEnriched | null) => {
@@ -141,11 +144,6 @@ export const RepairsPage: React.FC = () => {
   const handleCrewFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || !requestContext) return;
-    if (appConfig.useMock) {
-      const urls = Array.from(files).map((f) => URL.createObjectURL(f));
-      setAfterPhotos((prev) => [...prev, ...urls]);
-      return;
-    }
     try {
       const uploaded = await Promise.all(
         Array.from(files).map((file) => dataRepository.uploadImage(requestContext, file))
@@ -240,7 +238,7 @@ export const RepairsPage: React.FC = () => {
       align: 'right',
       render: (r) => (
         <div className="flex items-center justify-end gap-[6px]">
-          {isAdmin && r.repairTask && (
+          {canReassign && r.repairTask && (
             <button
               type="button"
               onClick={(e) => {
@@ -253,7 +251,7 @@ export const RepairsPage: React.FC = () => {
               Reassign
             </button>
           )}
-          {!isAdmin &&
+          {canUpdateProgress &&
             r.repairTask &&
             ['Assigned', 'In Progress', 'Needs Rework'].includes(r.inspection.status) && (
               <button
@@ -287,8 +285,8 @@ export const RepairsPage: React.FC = () => {
   return (
     <div className="space-y-[20px]">
       <PageHeader
-        eyebrow={isAdmin ? 'Operations · Repair Dispatch' : 'Maintenance Crew · My Jobs'}
-        title={isAdmin ? 'Repair Management' : 'My Repair Jobs'}
+        eyebrow={isAdmin ? 'Operations · Repair Dispatch' : 'Field Inspector · My Repairs'}
+        title={isAdmin ? 'Repair Management' : 'My Repairs'}
         subtitle={
           isAdmin
             ? 'Assign eligible repairs to maintenance crews, check road responsibility, and monitor overdue jobs.'
@@ -298,59 +296,101 @@ export const RepairsPage: React.FC = () => {
 
       <ResponsibilityDisclaimer />
 
-      {/* Administrator: Assignable Reports */}
-      {isAdmin && assignable.length > 0 && (
+      {error && (
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={load}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Management: Eligible Assignable Reports */}
+      {canAssign && assignable.length > 0 && (
         <section className="space-y-[10px]">
           <h2 className="font-display text-[18px] font-medium text-on-surface">
             Ready for Assignment ({assignable.length})
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
-            {assignable.map((item) => {
-              const isExternal = item.road.responsibilityType === 'external';
-              return (
-                <div
-                  key={item.inspection.id}
-                  className="border border-outline bg-surface p-[14px] space-y-[10px] flex flex-col justify-between"
-                >
-                  <div className="space-y-[8px]">
-                    <div className="flex items-center justify-between gap-[8px]">
-                      <SegmentTag>{item.inspection.code}</SegmentTag>
-                      <StatusChip status={item.inspection.status} />
-                    </div>
-                    <div className="text-[14px] font-medium text-on-surface">
-                      {item.road.code} · {item.road.name}
-                    </div>
-                    <RoadResponsibilityBadge type={item.road.responsibilityType} />
-                    {item.priority && (
-                      <PriorityBar
-                        score={item.priority.score}
-                        band={item.priority.band}
-                        compact
-                      />
-                    )}
+            {assignable.map((item) => (
+              <div
+                key={item.inspection.id}
+                className="border border-outline bg-surface p-[14px] space-y-[10px] flex flex-col justify-between"
+              >
+                <div className="space-y-[8px]">
+                  <div className="flex items-center justify-between gap-[8px]">
+                    <SegmentTag>{item.inspection.code}</SegmentTag>
+                    <StatusChip status={item.inspection.status} />
                   </div>
-
-                  {isExternal ? (
-                    <div className="p-[8px] border border-[#B42318]/30 bg-[#FEF3F2] text-[#B42318] text-[12px] flex items-center gap-[6px]">
-                      <Ban className="w-[14px] h-[14px] shrink-0" />
-                      <span>External authority / action required</span>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAssignNotes(item.inspection.notes);
-                        setAssignTarget(item);
-                      }}
-                      className="w-full py-[8px] rounded bg-primary text-on-primary text-[13px] font-medium hover:bg-primary-hover inline-flex items-center justify-center gap-[6px]"
-                    >
-                      <Wrench className="w-[14px] h-[14px]" />
-                      Assign to crew
-                    </button>
+                  <div className="text-[14px] font-medium text-on-surface">
+                    {item.road.code} · {item.road.name}
+                  </div>
+                  <RoadResponsibilityBadge type={item.road.responsibilityType} />
+                  {item.priority && (
+                    <PriorityBar
+                      score={item.priority.score}
+                      band={item.priority.band}
+                      compact
+                    />
                   )}
                 </div>
-              );
-            })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAssignNotes(item.inspection.notes);
+                    setAssignTarget(item);
+                  }}
+                  className="w-full py-[8px] rounded bg-primary text-on-primary text-[13px] font-medium hover:bg-primary-hover inline-flex items-center justify-center gap-[6px]"
+                >
+                  <Wrench className="w-[14px] h-[14px]" />
+                  Assign to crew
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* External Road Observations (never assignable to internal crews) */}
+      {canAssign && externalObservations.length > 0 && (
+        <section className="space-y-[10px]">
+          <h2 className="font-display text-[18px] font-medium text-on-surface">
+            External authority / action required ({externalObservations.length})
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
+            {externalObservations.map((item) => (
+              <div
+                key={item.inspection.id}
+                className="border border-[#B42318]/30 bg-surface p-[14px] space-y-[10px] flex flex-col justify-between"
+              >
+                <div className="space-y-[8px]">
+                  <div className="flex items-center justify-between gap-[8px]">
+                    <SegmentTag>{item.inspection.code}</SegmentTag>
+                    <StatusChip status={item.inspection.status} />
+                  </div>
+                  <div className="text-[14px] font-medium text-on-surface">
+                    {item.road.code} · {item.road.name}
+                  </div>
+                  <RoadResponsibilityBadge type={item.road.responsibilityType} />
+                </div>
+
+                <div className="p-[8px] border border-[#B42318]/30 bg-[#FEF3F2] text-[#B42318] text-[12px] flex items-center gap-[6px]">
+                  <Ban className="w-[14px] h-[14px] shrink-0" />
+                  <span>External authority / action required — crew assignment disabled</span>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
@@ -382,7 +422,7 @@ export const RepairsPage: React.FC = () => {
                 <span className="font-mono text-on-surface-secondary">
                   Due {r.repairTask?.dueDate}
                 </span>
-                {!isAdmin &&
+                {canUpdateProgress &&
                   r.repairTask &&
                   ['Assigned', 'In Progress', 'Needs Rework'].includes(r.inspection.status) && (
                     <button
@@ -611,13 +651,6 @@ export const RepairsPage: React.FC = () => {
                       className="sr-only"
                     />
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setAfterPhotos((prev) => [...prev, SAMPLE_AFTER_PHOTO])}
-                    className="px-[10px] py-[8px] rounded border border-outline text-[12px] hover:bg-surface-soft"
-                  >
-                    + Use sample after photo
-                  </button>
                 </div>
 
                 {afterPhotos.length > 0 && (

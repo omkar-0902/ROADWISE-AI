@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Plus, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Plus, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { ALL_ROLES, hasPermission, ROLE_META } from '../../auth/rbac';
 import { DataTable, type ColumnDef } from '../../components/app/DataTable';
 import { Drawer } from '../../components/app/Drawer';
+import { EmptyState } from '../../components/app/EmptyState';
 import { PageHeader } from '../../components/app/PageHeader';
 import { useToast } from '../../components/app/Toast';
 import { dataRepository } from '../../services';
@@ -17,6 +18,7 @@ export const TeamPage: React.FC = () => {
   const [crews, setCrews] = useState<Crew[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -31,6 +33,7 @@ export const TeamPage: React.FC = () => {
   const load = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
+    setError(null);
     try {
       const [u, c, inv] = await Promise.all([
         dataRepository.listUsers(requestContext),
@@ -40,6 +43,8 @@ export const TeamPage: React.FC = () => {
       setUsers(u);
       setCrews(c);
       setInvitations(inv);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load team members and crews.');
     } finally {
       setLoading(false);
     }
@@ -116,6 +121,8 @@ export const TeamPage: React.FC = () => {
 
   const crewCandidates = users.filter((u) => u.role === 'field_inspector' && u.status === 'active');
   const canManageAdmins = session ? hasPermission(session.user.role, 'team.manage_admins') : false;
+  const canManageMembers = session ? hasPermission(session.user.role, 'team.manage_members') : false;
+  const canManageCrews = session ? hasPermission(session.user.role, 'team.manage_crews') : false;
   const assignableRoles = ALL_ROLES.filter(
     (r) => canManageAdmins || (r !== 'owner' && r !== 'admin')
   );
@@ -144,7 +151,7 @@ export const TeamPage: React.FC = () => {
           <select
             aria-label={`Role for ${u.name}`}
             value={u.role}
-            disabled={u.status !== 'active' || isLockedAdmin}
+            disabled={u.status !== 'active' || isLockedAdmin || !canManageMembers}
             onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
             className="px-[8px] py-[5px] border border-outline rounded text-[13px] bg-surface disabled:opacity-50"
           >
@@ -187,8 +194,13 @@ export const TeamPage: React.FC = () => {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (u) =>
-        u.status !== 'invited' && (
+      render: (u) => {
+        const canToggleUser =
+          canManageMembers &&
+          u.status !== 'invited' &&
+          u.role !== 'owner' &&
+          (u.role !== 'admin' || canManageAdmins);
+        return canToggleUser ? (
           <button
             type="button"
             onClick={() => handleToggleStatus(u)}
@@ -196,7 +208,8 @@ export const TeamPage: React.FC = () => {
           >
             {u.status === 'active' ? 'Deactivate' : 'Reactivate'}
           </button>
-        ),
+        ) : null;
+      },
     },
   ];
 
@@ -208,36 +221,63 @@ export const TeamPage: React.FC = () => {
         subtitle="Manage organisation roles, maintenance crews, and copyable invitations."
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingCrewId(undefined);
-                setCrewName('');
-                setCrewMemberIds([]);
-                setCrewDrawerOpen(true);
-              }}
-              className="inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface text-[13px] font-medium hover:bg-surface-soft"
-            >
-              <Plus className="w-[15px] h-[15px]" />
-              New crew
-            </button>
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="inline-flex items-center gap-[6px] px-[14px] py-[8px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
-            >
-              <UserPlus className="w-[15px] h-[15px]" />
-              Invite member
-            </button>
+            {canManageCrews && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCrewId(undefined);
+                  setCrewName('');
+                  setCrewMemberIds([]);
+                  setCrewDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface text-[13px] font-medium hover:bg-surface-soft"
+              >
+                <Plus className="w-[15px] h-[15px]" />
+                New crew
+              </button>
+            )}
+            {canManageMembers && (
+              <button
+                type="button"
+                onClick={() => setInviteOpen(true)}
+                className="inline-flex items-center gap-[6px] px-[14px] py-[8px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
+              >
+                <UserPlus className="w-[15px] h-[15px]" />
+                Invite member
+              </button>
+            )}
           </>
         }
       />
+
+      {error && (
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={load}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <DataTable
         columns={columns}
         rows={users}
         rowKey={(u) => u.id}
         loading={loading}
+        error={error}
+        onRetry={load}
+        emptyTitle="No team members found"
+        emptyDescription="Invite team members to collaborate in this organisation."
       />
 
       {/* Crews */}
@@ -246,40 +286,49 @@ export const TeamPage: React.FC = () => {
           <Users className="w-[18px] h-[18px] text-primary" />
           Maintenance Crews ({crews.length})
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
-          {crews.map((crew) => (
-            <div key={crew.id} className="border border-outline bg-surface p-[14px] space-y-[10px]">
-              <div className="flex items-center justify-between gap-[8px]">
-                <div className="font-medium text-[15px] text-on-surface">{crew.name}</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingCrewId(crew.id);
-                    setCrewName(crew.name);
-                    setCrewMemberIds(crew.memberIds);
-                    setCrewDrawerOpen(true);
-                  }}
-                  className="text-[12px] text-primary hover:underline"
-                >
-                  Edit
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-[6px]">
-                {crew.memberIds.map((id) => {
-                  const m = users.find((u) => u.id === id);
-                  return (
-                    <span
-                      key={id}
-                      className="px-[8px] py-[2px] rounded-tag border border-outline bg-surface-soft text-[12px]"
+        {crews.length === 0 ? (
+          <EmptyState
+            title="No maintenance crews created"
+            description="Create a crew so Operations Managers can assign eligible repairs."
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
+            {crews.map((crew) => (
+              <div key={crew.id} className="border border-outline bg-surface p-[14px] space-y-[10px]">
+                <div className="flex items-center justify-between gap-[8px]">
+                  <div className="font-medium text-[15px] text-on-surface">{crew.name}</div>
+                  {canManageCrews && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCrewId(crew.id);
+                        setCrewName(crew.name);
+                        setCrewMemberIds(crew.memberIds);
+                        setCrewDrawerOpen(true);
+                      }}
+                      className="text-[12px] text-primary hover:underline"
                     >
-                      {m?.name ?? id}
-                    </span>
-                  );
-                })}
+                      Edit
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-[6px]">
+                  {crew.memberIds.map((id) => {
+                    const m = users.find((u) => u.id === id);
+                    return (
+                      <span
+                        key={id}
+                        className="px-[8px] py-[2px] rounded-tag border border-outline bg-surface-soft text-[12px]"
+                      >
+                        {m?.name ?? id}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Invitations */}
@@ -326,7 +375,7 @@ export const TeamPage: React.FC = () => {
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         title="Invite Team Member"
-        subtitle="Generates a copyable invite link for prototype onboarding."
+        subtitle="Generates a copyable invite link for organisation onboarding."
       >
         <form onSubmit={handleInvite} className="space-y-[14px]">
           <div>

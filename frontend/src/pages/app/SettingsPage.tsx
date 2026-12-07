@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, ROLE_META } from '../../auth/rbac';
 import { PageHeader } from '../../components/app/PageHeader';
 import { useToast } from '../../components/app/Toast';
 import { appConfig } from '../../config/appConfig';
 import { dataRepository, detectionProvider } from '../../services';
-import { MockRepository } from '../../services/repository/MockRepository';
 
 export const SettingsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
@@ -21,15 +19,11 @@ export const SettingsPage: React.FC = () => {
   const handleSaveOrg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestContext) return;
-    await dataRepository.updateOrganisation(requestContext, { name: orgName, region });
-    pushToast('Organisation profile updated.', 'success');
-  };
-
-  const handleResetDemo = () => {
-    if (dataRepository instanceof MockRepository) {
-      dataRepository.resetDemoData();
-      pushToast('Demo dataset reset to seeded defaults. Reloading…', 'info');
-      window.setTimeout(() => window.location.reload(), 600);
+    try {
+      await dataRepository.updateOrganisation(requestContext, { name: orgName, region });
+      pushToast('Organisation profile updated.', 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to update organisation.', 'error');
     }
   };
 
@@ -140,33 +134,11 @@ export const SettingsPage: React.FC = () => {
               AI Detection Provider Status
             </dt>
             <dd className="font-mono text-[12px]">
-              Mode: {detectionProvider.mode === 'mock' ? 'Placeholder (MockDetectionProvider)' : 'Connected (HTTP)'}
+              Mode: {detectionProvider.mode === 'mock' ? 'Offline' : 'Connected (HTTP)'}
             </dd>
           </div>
         </dl>
       </section>
-
-      {/* Demo Data Reset */}
-      {session.isDemoMode && (
-        <section className="border border-outline bg-surface p-[18px] flex flex-wrap items-center justify-between gap-[12px]">
-          <div>
-            <h2 className="font-display text-[16px] font-medium text-on-surface">
-              Reset Demo Dataset
-            </h2>
-            <p className="text-[13px] text-on-surface-secondary">
-              Restore all seeded inspections, repairs, and recurrence flags to their initial state.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline text-[13px] font-medium hover:bg-surface-soft"
-          >
-            <RotateCcw className="w-[14px] h-[14px]" />
-            Reset Demo Data
-          </button>
-        </section>
-      )}
     </div>
   );
 };

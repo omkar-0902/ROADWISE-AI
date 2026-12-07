@@ -20,6 +20,7 @@ export const RoadsPage: React.FC = () => {
 
   const [roads, setRoads] = useState<Road[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [editingId, setEditingId] = useState<string | undefined>();
@@ -35,8 +36,11 @@ export const RoadsPage: React.FC = () => {
   const load = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
+    setError(null);
     try {
       setRoads(await dataRepository.listRoads(requestContext));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load road segments.');
     } finally {
       setLoading(false);
     }
@@ -66,20 +70,24 @@ export const RoadsPage: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestContext) return;
-    await dataRepository.upsertRoad(requestContext, {
-      id: editingId,
-      code,
-      name,
-      responsibilityType,
-      contractReference: contractReference || undefined,
-      coverageStart: coverageStart || undefined,
-      coverageEnd: coverageEnd || undefined,
-      roadImportance,
-      notes: notes || undefined,
-    });
-    pushToast('Road record saved.', 'success');
-    setDrawerOpen(false);
-    load();
+    try {
+      await dataRepository.upsertRoad(requestContext, {
+        id: editingId,
+        code,
+        name,
+        responsibilityType,
+        contractReference: contractReference || undefined,
+        coverageStart: coverageStart || undefined,
+        coverageEnd: coverageEnd || undefined,
+        roadImportance,
+        notes: notes || undefined,
+      });
+      pushToast('Road record saved.', 'success');
+      setDrawerOpen(false);
+      load();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to save road record.', 'error');
+    }
   };
 
   const columns: ColumnDef<Road>[] = [
@@ -172,7 +180,16 @@ export const RoadsPage: React.FC = () => {
 
       <ResponsibilityDisclaimer />
 
-      <DataTable columns={columns} rows={roads} rowKey={(r) => r.id} loading={loading} />
+      <DataTable
+        columns={columns}
+        rows={roads}
+        rowKey={(r) => r.id}
+        loading={loading}
+        error={error}
+        onRetry={load}
+        emptyTitle="No road segments configured"
+        emptyDescription="Add road segments to track maintenance responsibility and contracts."
+      />
 
       <Drawer
         open={drawerOpen}

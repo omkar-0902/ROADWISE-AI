@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckSquare, ExternalLink, RotateCcw, ScanSearch, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { hasPermission, isManagementRole } from '../../auth/rbac';
+import { hasPermission } from '../../auth/rbac';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
 import { EmptyState } from '../../components/app/EmptyState';
 import { ImageViewer } from '../../components/app/ImageViewer';
@@ -89,8 +89,12 @@ export const InspectionDetailPage: React.FC = () => {
   }
 
   const { inspection, road, submitter, priority, detections, repairTask, crew, verificationDecisions, recurrenceFlags } = data;
-  const isAdmin = isManagementRole(session.user.role);
-  const canVerify = hasPermission(session.user.role, 'verification.decide');
+  const canStartReview = hasPermission(session.user.role, 'inspection.start_review');
+  const canAssign = hasPermission(session.user.role, 'repair.assign');
+  const canReopen = hasPermission(session.user.role, 'repair.reopen');
+  const canVerify =
+    hasPermission(session.user.role, 'verification.decide') &&
+    inspection.submittedBy !== session.user.id;
 
   const handleStartReview = async () => {
     if (!requestContext) return;
@@ -143,7 +147,7 @@ export const InspectionDetailPage: React.FC = () => {
               <ScanSearch className="w-[15px] h-[15px]" />
               Open in AI Detection
             </button>
-            {isAdmin && inspection.status === 'New' && (
+            {canStartReview && inspection.status === 'New' && (
               <button
                 type="button"
                 onClick={handleStartReview}
@@ -152,7 +156,8 @@ export const InspectionDetailPage: React.FC = () => {
                 Start review
               </button>
             )}
-            {isAdmin &&
+            {canAssign &&
+              road.responsibilityType !== 'external' &&
               (inspection.status === 'Under Review' || inspection.status === 'Reopened') && (
                 <button
                   type="button"
@@ -163,7 +168,7 @@ export const InspectionDetailPage: React.FC = () => {
                   Assign repair
                 </button>
               )}
-            {isAdmin && inspection.status === 'Verified' && (
+            {canReopen && inspection.status === 'Verified' && (
               <button
                 type="button"
                 onClick={() => setReopenOpen(true)}

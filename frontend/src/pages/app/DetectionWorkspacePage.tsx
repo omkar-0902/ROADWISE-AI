@@ -1,17 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
   CheckCheck,
-  Info,
   PlusSquare,
   RefreshCw,
   X,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { isManagementRole } from '../../auth/rbac';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { EmptyState } from '../../components/app/EmptyState';
 import { ImageViewer } from '../../components/app/ImageViewer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -20,8 +19,7 @@ import { SegmentTag } from '../../components/app/SegmentTag';
 import { SkeletonBlock } from '../../components/app/Skeleton';
 import { StatusChip } from '../../components/app/StatusChip';
 import { useToast } from '../../components/app/Toast';
-import { appConfig } from '../../config/appConfig';
-import { dataRepository, detectionProvider } from '../../services';
+import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type {
   NormalizedBbox,
@@ -34,7 +32,6 @@ type RunUiState = 'idle' | 'queued' | 'processing' | 'completed' | 'empty' | 'fa
 export const DetectionWorkspacePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const { session, requestContext } = useAuth();
   const { pushToast } = useToast();
@@ -42,6 +39,7 @@ export const DetectionWorkspacePage: React.FC = () => {
   const [queue, setQueue] = useState<InspectionEnriched[]>([]);
   const [data, setData] = useState<InspectionEnriched | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [runState, setRunState] = useState<RunUiState>('idle');
   const [runError, setRunError] = useState<string | null>(null);
@@ -58,6 +56,7 @@ export const DetectionWorkspacePage: React.FC = () => {
   const loadQueueAndItem = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await dataRepository.listInspections(requestContext, { pageSize: 100 });
       setQueue(res.items);
@@ -83,6 +82,8 @@ export const DetectionWorkspacePage: React.FC = () => {
       } else {
         setData(null);
       }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to load inspection detection workspace.');
     } finally {
       setLoading(false);
     }
@@ -93,84 +94,28 @@ export const DetectionWorkspacePage: React.FC = () => {
   }, [loadQueueAndItem]);
 
   const executeDetection = useCallback(
-    async (
-      target: InspectionEnriched,
-      simOutcome: 'auto' | 'empty' | 'error' | 'timeout' = 'auto',
-      imageFile?: File
-    ) => {
+    async (target: InspectionEnriched) => {
       if (!requestContext) return;
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setRunError(null);
-      setRunState('queued');
+      setRunState('processing');
 
       try {
-        if (!appConfig.useMock) {
-          setRunState('processing');
-          const updated = await dataRepository.runServerDetection(
-            requestContext,
-            target.inspection.id
-          );
-          setData(updated);
-          setSeverity(updated.inspection.severity);
-          setRunState(updated.detections.length > 0 ? 'completed' : 'empty');
-          return;
-        }
-
-        const result = await detectionProvider.detect(
-          {
-            imageFile,
-            imageUrl: target.inspection.imageUrl,
-            imageWidth: target.inspection.imageWidth,
-            imageHeight: target.inspection.imageHeight,
-            inspectionId: target.inspection.id,
-            metadata: {
-              roadCode: target.road.code,
-              latitude: target.inspection.latitude,
-              longitude: target.inspection.longitude,
-            },
-            simulateOutcome: simOutcome,
-          },
-          (progress) => setRunState(progress),
-          ctrl.signal
-        );
-
-        const updated = await dataRepository.saveDetectionRun(
+        const updated = await dataRepository.runServerDetection(
           requestContext,
-          target.inspection.id,
-          {
-            provider: detectionProvider.mode,
-            modelName: result.modelName,
-            modelVersion: result.modelVersion,
-            status: result.detections.length > 0 ? 'completed' : 'completed_empty',
-            durationMs: result.durationMs,
-            annotatedImageUrl: result.annotatedImageUrl,
-            rawResponse: result.raw,
-          },
-          result.detections
+          target.inspection.id
         );
         setData(updated);
-        setRunState(result.detections.length > 0 ? 'completed' : 'empty');
+        setSeverity(updated.inspection.severity);
+        setRunState(updated.detections.length > 0 ? 'completed' : 'empty');
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const msg = err instanceof Error ? err.message : 'Detection failed.';
         const isTimeout = msg.startsWith('TIMEOUT:');
         setRunState(isTimeout ? 'timed_out' : 'failed');
         setRunError(msg.replace(/^TIMEOUT:\s*/, ''));
-        await dataRepository.saveDetectionRun(
-          requestContext,
-          target.inspection.id,
-          {
-            provider: detectionProvider.mode,
-            modelName:
-              detectionProvider.mode === 'mock' ? 'Placeholder provider' : 'HTTP provider',
-            modelVersion: '0.0-mock',
-            status: isTimeout ? 'timed_out' : 'failed',
-            errorMessage: msg,
-          },
-          []
-        );
       }
     },
     [requestContext]
@@ -178,20 +123,17 @@ export const DetectionWorkspacePage: React.FC = () => {
 
   useEffect(() => {
     const autorun = searchParams.get('autorun') === '1';
-    const sim = (searchParams.get('sim') as 'auto' | 'empty' | 'error' | 'timeout') || 'auto';
     if (autorun && data && !autorunDone.current) {
       autorunDone.current = true;
-      const imageFile = (location.state as { imageFile?: File } | null)?.imageFile;
       const next = new URLSearchParams(searchParams);
       next.delete('autorun');
       next.delete('sim');
       setSearchParams(next, { replace: true });
-      if (!appConfig.useMock && data.latestRun) {
-        return;
+      if (!data.latestRun) {
+        executeDetection(data);
       }
-      executeDetection(data, sim, imageFile);
     }
-  }, [searchParams, setSearchParams, data, location.state, executeDetection]);
+  }, [searchParams, setSearchParams, data, executeDetection]);
 
   useEffect(() => {
     return () => abortRef.current?.abort();
@@ -204,6 +146,27 @@ export const DetectionWorkspacePage: React.FC = () => {
       <div className="space-y-[16px]">
         <SkeletonBlock className="h-[48px] w-[320px]" />
         <SkeletonBlock className="h-[520px] w-full" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div
+        role="alert"
+        className="border border-[#B42318]/40 bg-[#FEF3F2] px-[16px] py-[14px] flex items-center justify-between gap-[12px] text-[13px] text-[#B42318]"
+      >
+        <span className="inline-flex items-center gap-[8px]">
+          <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+          {loadError}
+        </span>
+        <button
+          type="button"
+          onClick={loadQueueAndItem}
+          className="px-[12px] py-[6px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -229,6 +192,12 @@ export const DetectionWorkspacePage: React.FC = () => {
 
   const { inspection, road, detections, latestRun, priority } = data;
   const isAdmin = isManagementRole(session.user.role);
+  const canAdjustSensitivePlaces = hasPermission(session.user.role, 'priority.adjust_inputs');
+  const canStartReview = hasPermission(session.user.role, 'inspection.start_review');
+  const canEditDetections =
+    isAdmin ||
+    (inspection.submittedBy === session.user.id &&
+      ['New', 'Under Review'].includes(inspection.status));
   const confirmedCount = detections.filter((d) => d.reviewStatus === 'confirmed').length;
   const pendingIds = detections.filter((d) => d.reviewStatus === 'pending').map((d) => d.id);
 
@@ -236,59 +205,87 @@ export const DetectionWorkspacePage: React.FC = () => {
     detId: string,
     action: 'confirm' | 'reject'
   ) => {
-    if (!requestContext) return;
-    await dataRepository.updateDetectionReview(requestContext, detId, action);
-    const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
-    setData(refreshed);
+    if (!requestContext || !canEditDetections) return;
+    try {
+      await dataRepository.updateDetectionReview(requestContext, detId, action);
+      const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
+      setData(refreshed);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to update detection.', 'error');
+    }
   };
 
   const handleBulkAction = async (action: 'confirm' | 'reject') => {
-    if (!requestContext || pendingIds.length === 0) return;
-    await dataRepository.bulkUpdateDetections(requestContext, inspection.id, pendingIds, action);
-    const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
-    setData(refreshed);
-    pushToast(
-      `${pendingIds.length} detection(s) ${action === 'confirm' ? 'confirmed' : 'rejected'}.`,
-      'success'
-    );
+    if (!requestContext || !canEditDetections || pendingIds.length === 0) return;
+    try {
+      await dataRepository.bulkUpdateDetections(requestContext, inspection.id, pendingIds, action);
+      const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
+      setData(refreshed);
+      pushToast(
+        `${pendingIds.length} detection(s) ${action === 'confirm' ? 'confirmed' : 'rejected'}.`,
+        'success'
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Bulk action failed.', 'error');
+    }
   };
 
   const handleAddBox = async (bbox: NormalizedBbox) => {
-    if (!requestContext) return;
-    const created = await dataRepository.addManualDetection(requestContext, inspection.id, bbox);
-    setDrawMode(false);
-    setSelectedDetId(created.id);
-    const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
-    setData(refreshed);
-    pushToast('Manual detection added and confirmed.', 'success');
+    if (!requestContext || !canEditDetections) return;
+    try {
+      const created = await dataRepository.addManualDetection(requestContext, inspection.id, bbox);
+      setDrawMode(false);
+      setSelectedDetId(created.id);
+      const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
+      setData(refreshed);
+      pushToast('Manual detection added and confirmed.', 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to add detection.', 'error');
+    }
   };
 
   const handleAdjustBox = async (detId: string, bbox: NormalizedBbox) => {
-    if (!requestContext) return;
-    await dataRepository.updateDetectionReview(requestContext, detId, 'adjust', bbox);
-    const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
-    setData(refreshed);
+    if (!requestContext || !canEditDetections) return;
+    try {
+      await dataRepository.updateDetectionReview(requestContext, detId, 'adjust', bbox);
+      const refreshed = await dataRepository.getInspection(requestContext, inspection.id);
+      setData(refreshed);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to adjust detection.', 'error');
+    }
   };
 
   const handleSaveAssessment = async () => {
-    if (!requestContext) return;
-    const updated = await dataRepository.updateReviewInputs(requestContext, inspection.id, {
-      severity,
-      sensitivePlaces,
-    });
-    setData(updated);
-    pushToast('Severity and priority inputs saved.', 'success');
+    if (!requestContext || !canEditDetections) return false;
+    try {
+      const payload: { severity: Severity | null; sensitivePlaces?: SensitivePlaceType[] } = {
+        severity,
+      };
+      if (canAdjustSensitivePlaces) {
+        payload.sensitivePlaces = sensitivePlaces;
+      }
+      const updated = await dataRepository.updateReviewInputs(requestContext, inspection.id, payload);
+      setData(updated);
+      pushToast('Severity and review inputs saved.', 'success');
+      return true;
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to save assessment.', 'error');
+      return false;
+    }
   };
 
   const handleConfirmAndMoveToReview = async () => {
     if (!requestContext) return;
-    await handleSaveAssessment();
-    if (inspection.status === 'New' && isAdmin) {
-      const updated = await dataRepository.startReview(requestContext, inspection.id);
-      setData(updated);
-      pushToast(`${inspection.code} moved to Under Review.`, 'success');
-    } else {
-      pushToast('Detection review saved.', 'success');
+    const saved = await handleSaveAssessment();
+    if (!saved) return;
+    if (inspection.status === 'New' && canStartReview) {
+      try {
+        const updated = await dataRepository.startReview(requestContext, inspection.id);
+        setData(updated);
+        pushToast(`${inspection.code} moved to Under Review.`, 'success');
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : 'Unable to start review.', 'error');
+      }
     }
   };
 
@@ -320,8 +317,8 @@ export const DetectionWorkspacePage: React.FC = () => {
             </select>
             <button
               type="button"
-              onClick={() => executeDetection(data, 'auto')}
-              disabled={runState === 'queued' || runState === 'processing'}
+              onClick={() => executeDetection(data)}
+              disabled={runState === 'queued' || runState === 'processing' || !canEditDetections}
               className="inline-flex items-center gap-[6px] px-[12px] py-[7px] rounded border border-outline bg-surface text-[13px] font-medium hover:bg-surface-soft disabled:opacity-50"
             >
               <RefreshCw className="w-[14px] h-[14px]" />
@@ -330,20 +327,6 @@ export const DetectionWorkspacePage: React.FC = () => {
           </div>
         }
       />
-
-      {/* Mandatory MockProvider Placeholder Banner */}
-      {detectionProvider.mode === 'mock' && (
-        <div
-          role="note"
-          className="border border-[#B54708]/40 bg-[#FFFAEB] px-[14px] py-[10px] rounded-tag flex items-center gap-[10px] text-[13px] text-[#B54708]"
-        >
-          <Info className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-          <span>
-            <strong>Development placeholder:</strong> these detections are sample data, not output
-            from a real model.
-          </span>
-        </div>
-      )}
 
       {/* Async Processing Stepper */}
       {(runState === 'queued' || runState === 'processing') && (
@@ -355,7 +338,7 @@ export const DetectionWorkspacePage: React.FC = () => {
             {runState === 'queued' ? 'Stage 1/2: Queued for detection…' : 'Stage 2/2: Analysing road image…'}
           </span>
           <span className="font-mono text-[11px] uppercase text-primary">
-            {detectionProvider.mode === 'mock' ? 'Placeholder provider' : 'Model inference'}
+            Model inference
           </span>
         </div>
       )}
@@ -377,18 +360,20 @@ export const DetectionWorkspacePage: React.FC = () => {
           <div className="flex items-center gap-[8px]">
             <button
               type="button"
-              onClick={() => executeDetection(data, 'auto')}
+              onClick={() => executeDetection(data)}
               className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
             >
               Retry detection
             </button>
-            <button
-              type="button"
-              onClick={() => setDrawMode(true)}
-              className="px-[10px] py-[5px] rounded border border-[#B42318]/40 bg-white text-[#B42318] text-[12px] font-medium"
-            >
-              Continue manual review
-            </button>
+            {canEditDetections && (
+              <button
+                type="button"
+                onClick={() => setDrawMode(true)}
+                className="px-[10px] py-[5px] rounded border border-[#B42318]/40 bg-white text-[#B42318] text-[12px] font-medium"
+              >
+                Continue manual review
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -416,18 +401,20 @@ export const DetectionWorkspacePage: React.FC = () => {
               Dashed blue = pending AI suggestion · Solid blue = confirmed / reviewer-added · Dotted
               grey = rejected
             </span>
-            <button
-              type="button"
-              onClick={() => setDrawMode((d) => !d)}
-              className={`inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded border text-[12px] font-medium ${
-                drawMode
-                  ? 'border-primary bg-primary text-on-primary'
-                  : 'border-outline bg-surface text-on-surface hover:bg-surface-soft'
-              }`}
-            >
-              <PlusSquare className="w-[14px] h-[14px]" />
-              {drawMode ? 'Cancel drawing (drag on image)' : 'Add detection manually'}
-            </button>
+            {canEditDetections && (
+              <button
+                type="button"
+                onClick={() => setDrawMode((d) => !d)}
+                className={`inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded border text-[12px] font-medium ${
+                  drawMode
+                    ? 'border-primary bg-primary text-on-primary'
+                    : 'border-outline bg-surface text-on-surface hover:bg-surface-soft'
+                }`}
+              >
+                <PlusSquare className="w-[14px] h-[14px]" />
+                {drawMode ? 'Cancel drawing (drag on image)' : 'Add detection manually'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -440,13 +427,13 @@ export const DetectionWorkspacePage: React.FC = () => {
                 Model Info
               </span>
               <span className="px-[6px] py-[1px] rounded-tag border border-outline bg-surface-soft font-mono text-[11px]">
-                {detectionProvider.mode === 'mock' ? 'Placeholder' : 'Connected'}
+                {latestRun ? 'Connected' : 'Pending'}
               </span>
             </div>
             <div className="text-[13px] text-on-surface flex flex-wrap gap-x-[12px]">
-              <span>{latestRun?.modelName ?? 'Placeholder provider'}</span>
+              <span>{latestRun?.modelName ?? 'YOLO road detector'}</span>
               <span className="font-mono text-on-surface-secondary">
-                v{latestRun?.modelVersion ?? '0.0-mock'}
+                {latestRun?.modelVersion ?? 'Ready'}
               </span>
               {latestRun?.durationMs && (
                 <span className="font-mono text-on-surface-secondary">
@@ -463,15 +450,17 @@ export const DetectionWorkspacePage: React.FC = () => {
                 The model found no potholes in this image. This does not confirm the road is
                 undamaged.
               </p>
-              <div className="flex flex-wrap gap-[8px]">
-                <button
-                  type="button"
-                  onClick={() => setDrawMode(true)}
-                  className="px-[10px] py-[6px] rounded border border-outline text-[12px] font-medium hover:bg-surface-soft"
-                >
-                  Add detection manually
-                </button>
-              </div>
+              {canEditDetections && (
+                <div className="flex flex-wrap gap-[8px]">
+                  <button
+                    type="button"
+                    onClick={() => setDrawMode(true)}
+                    className="px-[10px] py-[6px] rounded border border-outline text-[12px] font-medium hover:bg-surface-soft"
+                  >
+                    Add detection manually
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -481,7 +470,7 @@ export const DetectionWorkspacePage: React.FC = () => {
               <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
                 Detections ({confirmedCount}/{detections.length} confirmed)
               </span>
-              {pendingIds.length > 0 && (
+              {canEditDetections && pendingIds.length > 0 && (
                 <div className="flex items-center gap-[6px]">
                   <button
                     type="button"
@@ -534,38 +523,40 @@ export const DetectionWorkspacePage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-[4px] shrink-0">
-                      <button
-                        type="button"
-                        aria-label={`Confirm detection ${idx + 1}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDetectionAction(det.id, 'confirm');
-                        }}
-                        className={`p-[5px] rounded border ${
-                          det.reviewStatus === 'confirmed'
-                            ? 'border-primary bg-primary text-on-primary'
-                            : 'border-outline hover:bg-surface-soft'
-                        }`}
-                      >
-                        <Check className="w-[13px] h-[13px]" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Reject detection ${idx + 1}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDetectionAction(det.id, 'reject');
-                        }}
-                        className={`p-[5px] rounded border ${
-                          det.reviewStatus === 'rejected'
-                            ? 'border-on-surface-secondary bg-surface-soft text-on-surface'
-                            : 'border-outline hover:bg-surface-soft'
-                        }`}
-                      >
-                        <X className="w-[13px] h-[13px]" />
-                      </button>
-                    </div>
+                    {canEditDetections && (
+                      <div className="flex items-center gap-[4px] shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Confirm detection ${idx + 1}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDetectionAction(det.id, 'confirm');
+                          }}
+                          className={`p-[5px] rounded border ${
+                            det.reviewStatus === 'confirmed'
+                              ? 'border-primary bg-primary text-on-primary'
+                              : 'border-outline hover:bg-surface-soft'
+                          }`}
+                        >
+                          <Check className="w-[13px] h-[13px]" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Reject detection ${idx + 1}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDetectionAction(det.id, 'reject');
+                          }}
+                          className={`p-[5px] rounded border ${
+                            det.reviewStatus === 'rejected'
+                              ? 'border-on-surface-secondary bg-surface-soft text-on-surface'
+                              : 'border-outline hover:bg-surface-soft'
+                          }`}
+                        >
+                          <X className="w-[13px] h-[13px]" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -574,44 +565,53 @@ export const DetectionWorkspacePage: React.FC = () => {
 
           {/* Human Severity & Sensitive Places */}
           <div className="border border-outline bg-surface p-[14px] space-y-[12px]">
+            {inspection.aiSuggestedSeverity && (
+              <div className="px-[10px] py-[8px] border border-primary/30 bg-primary-tint/40 text-[12px] flex items-center justify-between gap-[8px]">
+                <span className="font-medium text-on-surface">AI Severity Suggestion</span>
+                <span className="font-mono font-medium text-primary">
+                  {inspection.aiSuggestedSeverity} (advisory only)
+                </span>
+              </div>
+            )}
+
             <div>
               <label htmlFor="rev-severity" className="block text-[13px] font-medium text-on-surface">
-                Severity{' '}
-                <span className="font-mono text-[11px] text-on-surface-secondary font-normal">
-                  (Reviewer-set{inspection.aiSuggestedSeverity ? ` · AI suggestion: ${inspection.aiSuggestedSeverity}` : ''})
-                </span>
+                Human-Set Severity
               </label>
               <select
                 id="rev-severity"
+                disabled={!canEditDetections}
                 value={severity ?? ''}
                 onChange={(e) => setSeverity((e.target.value as Severity) || null)}
-                className="mt-[4px] w-full px-[10px] py-[8px] border border-outline rounded text-[13px] bg-surface"
+                className="mt-[4px] w-full px-[10px] py-[8px] border border-outline rounded text-[13px] bg-surface disabled:opacity-60"
               >
-                <option value="">Select severity…</option>
+                <option value="">Not set yet (awaiting human selection)</option>
                 <option value="Low">Low (10 pts)</option>
                 <option value="Moderate">Moderate (22 pts)</option>
                 <option value="High">High (35 pts)</option>
               </select>
             </div>
 
-            <div>
-              <span className="block text-[13px] font-medium text-on-surface mb-[6px]">
-                Nearby Sensitive Places (+15 pts)
-              </span>
-              <div className="flex flex-wrap gap-[12px] text-[13px]">
-                {(['school', 'hospital', 'other'] as SensitivePlaceType[]).map((place) => (
-                  <label key={place} className="inline-flex items-center gap-[6px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={sensitivePlaces.includes(place)}
-                      onChange={() => toggleSensitive(place)}
-                      className="accent-primary"
-                    />
-                    <span className="capitalize">{place}</span>
-                  </label>
-                ))}
+            {canAdjustSensitivePlaces && (
+              <div>
+                <span className="block text-[13px] font-medium text-on-surface mb-[6px]">
+                  Nearby Sensitive Places (+15 pts)
+                </span>
+                <div className="flex flex-wrap gap-[12px] text-[13px]">
+                  {(['school', 'hospital', 'other'] as SensitivePlaceType[]).map((place) => (
+                    <label key={place} className="inline-flex items-center gap-[6px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={sensitivePlaces.includes(place)}
+                        onChange={() => toggleSensitive(place)}
+                        className="accent-primary"
+                      />
+                      <span className="capitalize">{place}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {priority && (
               <div className="pt-[8px] border-t border-outline">
@@ -625,17 +625,19 @@ export const DetectionWorkspacePage: React.FC = () => {
 
             <div className="pt-[6px] flex flex-wrap items-center justify-between gap-[8px]">
               <StatusChip status={inspection.status} />
-              <div className="flex flex-wrap gap-[8px]">
-                <button
-                  type="button"
-                  onClick={handleConfirmAndMoveToReview}
-                  className="px-[14px] py-[8px] rounded bg-primary text-on-primary text-[13px] font-medium hover:bg-primary-hover"
-                >
-                  {isAdmin && inspection.status === 'New'
-                    ? 'Confirm & Start Review'
-                    : 'Save Review'}
-                </button>
-              </div>
+              {canEditDetections && (
+                <div className="flex flex-wrap gap-[8px]">
+                  <button
+                    type="button"
+                    onClick={handleConfirmAndMoveToReview}
+                    className="px-[14px] py-[8px] rounded bg-primary text-on-primary text-[13px] font-medium hover:bg-primary-hover"
+                  >
+                    {canStartReview && inspection.status === 'New'
+                      ? 'Confirm & Start Review'
+                      : 'Save Review'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

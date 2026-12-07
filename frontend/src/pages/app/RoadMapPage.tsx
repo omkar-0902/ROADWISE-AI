@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { Drawer } from '../../components/app/Drawer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -62,19 +62,32 @@ export const RoadMapPage: React.FC = () => {
   const [recurrenceFlags, setRecurrenceFlags] = useState<RecurrenceFlag[]>([]);
   const [priorityFilter, setPriorityFilter] = useState<PriorityBand | 'ALL'>('ALL');
   const [selected, setSelected] = useState<InspectionEnriched | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadMap = useCallback(async () => {
     if (!requestContext) return;
-    Promise.all([
-      dataRepository.listRoads(requestContext),
-      dataRepository.listMapMarkers(requestContext),
-      dataRepository.listRecurrenceFlags(requestContext),
-    ]).then(([roadList, markerList, recFlags]) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [roadList, markerList, recFlags] = await Promise.all([
+        dataRepository.listRoads(requestContext),
+        dataRepository.listMapMarkers(requestContext),
+        dataRepository.listRecurrenceFlags(requestContext),
+      ]);
       setRoads(roadList);
       setMarkers(markerList);
       setRecurrenceFlags(recFlags);
-    });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load road map data.');
+    } finally {
+      setLoading(false);
+    }
   }, [requestContext]);
+
+  useEffect(() => {
+    loadMap();
+  }, [loadMap]);
 
   const filteredMarkers =
     priorityFilter === 'ALL'
@@ -227,6 +240,25 @@ export const RoadMapPage: React.FC = () => {
         </div>
       </div>
 
+      {error && (
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={loadMap}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-[16px]">
         {/* Map Canvas */}
         <div className="lg:col-span-8 border border-outline bg-surface">
@@ -243,30 +275,40 @@ export const RoadMapPage: React.FC = () => {
             Visible Reports ({filteredMarkers.length})
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-outline">
-            {filteredMarkers.map((m) => {
-              const isSel = selected?.inspection.id === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectRow(m)}
-                  className={`w-full text-left px-[14px] py-[10px] space-y-[4px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
-                    isSel ? 'bg-primary-tint/60' : 'hover:bg-surface-soft'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-[8px]">
-                    <SegmentTag>{m.code}</SegmentTag>
-                    <StatusChip status={m.status} isOverdue={m.isOverdue} />
-                  </div>
-                  <div className="text-[13px] font-medium text-on-surface">
-                    {m.roadCode} · {m.roadName}
-                  </div>
-                  <div className="font-mono text-[11px] text-on-surface-secondary">
-                    {m.priorityBand ? `${m.priorityBand} (${m.priorityScore}/100)` : 'Unscored'}
-                  </div>
-                </button>
-              );
-            })}
+            {loading ? (
+              <div className="p-[14px] text-[13px] text-on-surface-secondary">
+                Loading map markers…
+              </div>
+            ) : filteredMarkers.length === 0 ? (
+              <div className="p-[18px] text-[13px] text-on-surface-secondary">
+                No inspection markers match the selected priority filter.
+              </div>
+            ) : (
+              filteredMarkers.map((m) => {
+                const isSel = selected?.inspection.id === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectRow(m)}
+                    className={`w-full text-left px-[14px] py-[10px] space-y-[4px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                      isSel ? 'bg-primary-tint/60' : 'hover:bg-surface-soft'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-[8px]">
+                      <SegmentTag>{m.code}</SegmentTag>
+                      <StatusChip status={m.status} isOverdue={m.isOverdue} />
+                    </div>
+                    <div className="text-[13px] font-medium text-on-surface">
+                      {m.roadCode} · {m.roadName}
+                    </div>
+                    <div className="font-mono text-[11px] text-on-surface-secondary">
+                      {m.priorityBand ? `${m.priorityBand} (${m.priorityScore}/100)` : 'Unscored'}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       </div>
