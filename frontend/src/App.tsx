@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './auth/AuthContext';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { getRoleHomePath } from './auth/rbac';
 import { AppShell } from './components/app/AppShell';
 import { RoleGuard } from './components/app/RoleGuard';
 import { ToastProvider } from './components/app/Toast';
@@ -56,6 +57,12 @@ const LazyFallback = (
   </div>
 );
 
+const AppHomeRedirect: React.FC = () => {
+  const { session } = useAuth();
+  const target = session ? getRoleHomePath(session.user.role) : '/sign-in';
+  return <Navigate to={target} replace />;
+};
+
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
@@ -80,7 +87,7 @@ export const App: React.FC = () => {
                   </RoleGuard>
                 }
               >
-                <Route index element={<Navigate to="/app/overview" replace />} />
+                <Route index element={<AppHomeRedirect />} />
                 <Route path="overview" element={<OverviewPage />} />
                 <Route path="inspections" element={<InspectionsListPage />} />
                 <Route path="inspections/new" element={<NewInspectionPage />} />

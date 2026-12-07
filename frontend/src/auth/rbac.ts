@@ -14,6 +14,7 @@ export type Permission =
   | 'inspection.assign'
   | 'inspection.view_all'
   | 'inspection.view_scoped'
+  | 'inspection.start_review'
   | 'detection.run'
   | 'detection.review'
   | 'severity.set'
@@ -43,18 +44,6 @@ export const ALL_ROLES: readonly Role[] = [
 
 export function isManagementRole(role: Role): boolean {
   return role === 'owner' || role === 'admin' || role === 'operations_manager';
-}
-
-export function getRoleHomePath(role: Role): string {
-  switch (role) {
-    case 'field_inspector':
-      return '/app/inspections';
-    case 'owner':
-    case 'admin':
-    case 'operations_manager':
-    default:
-      return '/app/overview';
-  }
 }
 
 export const ROLE_META: Record<
@@ -98,6 +87,7 @@ const OPERATIONS_PERMS: Permission[] = [
   'inspection.assign',
   'inspection.view_all',
   'inspection.view_scoped',
+  'inspection.start_review',
   'detection.run',
   'detection.review',
   'severity.set',
@@ -151,13 +141,80 @@ export function hasPermission(role: Role, permission: Permission): boolean {
 
 export type NavGroup = 'WORKSPACE' | 'MAINTENANCE' | 'INSIGHTS' | 'ADMINISTRATION';
 
+export type NavItemId =
+  | 'overview'
+  | 'inspections'
+  | 'new_inspection'
+  | 'detection'
+  | 'map'
+  | 'repairs'
+  | 'verification'
+  | 'recurrence'
+  | 'analytics'
+  | 'team'
+  | 'roads'
+  | 'settings';
+
 export interface NavItemConfig {
-  id: string;
+  id: NavItemId;
   group: NavGroup;
   path: string;
   labelByRole: Partial<Record<Role, string>>;
-  requiredPermission: Permission;
   mobilePrimaryFor?: Role[];
+}
+
+/**
+ * Single source of truth mapping each of the 4 platform roles to its allowed sidebar items & routes.
+ * Both sidebar rendering (`getNavForRole`) and route guarding (`canAccessRoute`) derive from this map.
+ */
+export const ROLE_NAV_MAP: Record<Role, readonly NavItemId[]> = {
+  owner: [
+    'overview',
+    'inspections',
+    'detection',
+    'map',
+    'repairs',
+    'verification',
+    'recurrence',
+    'analytics',
+    'team',
+    'roads',
+    'settings',
+  ],
+  admin: [
+    'overview',
+    'inspections',
+    'detection',
+    'map',
+    'repairs',
+    'verification',
+    'recurrence',
+    'analytics',
+    'team',
+    'roads',
+  ],
+  operations_manager: [
+    'overview',
+    'inspections',
+    'detection',
+    'map',
+    'repairs',
+    'verification',
+    'recurrence',
+    'analytics',
+  ],
+  field_inspector: [
+    'inspections',
+    'new_inspection',
+    'detection',
+    'repairs',
+    'verification',
+    'map',
+  ],
+};
+
+export function getRoleHomePath(role: Role): string {
+  return role === 'field_inspector' ? '/app/inspections' : '/app/overview';
 }
 
 export const NAV_ITEMS: readonly NavItemConfig[] = [
@@ -169,10 +226,8 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       owner: 'Overview',
       admin: 'Overview',
       operations_manager: 'Overview',
-      field_inspector: 'My Work',
     },
-    requiredPermission: 'settings.account',
-    mobilePrimaryFor: [...ALL_ROLES],
+    mobilePrimaryFor: ['owner', 'admin', 'operations_manager'],
   },
   {
     id: 'inspections',
@@ -184,8 +239,16 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       operations_manager: 'Inspections',
       field_inspector: 'My Inspections',
     },
-    requiredPermission: 'inspection.view_scoped',
     mobilePrimaryFor: ['owner', 'admin', 'operations_manager', 'field_inspector'],
+  },
+  {
+    id: 'new_inspection',
+    group: 'WORKSPACE',
+    path: '/app/inspections/new',
+    labelByRole: {
+      field_inspector: 'New Inspection',
+    },
+    mobilePrimaryFor: ['field_inspector'],
   },
   {
     id: 'detection',
@@ -197,7 +260,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       operations_manager: 'AI Detection',
       field_inspector: 'AI Detection',
     },
-    requiredPermission: 'detection.run',
   },
   {
     id: 'map',
@@ -209,19 +271,17 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       operations_manager: 'Road Map',
       field_inspector: 'Road Map',
     },
-    requiredPermission: 'roads.view',
   },
   {
     id: 'repairs',
     group: 'MAINTENANCE',
     path: '/app/repairs',
     labelByRole: {
-      owner: 'Repair Management',
-      admin: 'Repair Management',
-      operations_manager: 'Repair Management',
+      owner: 'Repairs',
+      admin: 'Repairs',
+      operations_manager: 'Repairs',
       field_inspector: 'My Repairs',
     },
-    requiredPermission: 'repair.view_all',
     mobilePrimaryFor: ['owner', 'admin', 'operations_manager', 'field_inspector'],
   },
   {
@@ -232,8 +292,9 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       owner: 'Verification',
       admin: 'Verification',
       operations_manager: 'Verification',
+      field_inspector: 'Verification',
     },
-    requiredPermission: 'verification.view_queue',
+    mobilePrimaryFor: ['operations_manager'],
   },
   {
     id: 'recurrence',
@@ -243,20 +304,17 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
       owner: 'Recurrence',
       admin: 'Recurrence',
       operations_manager: 'Recurrence',
-      field_inspector: 'Recurrence',
     },
-    requiredPermission: 'recurrence.view',
   },
   {
     id: 'analytics',
     group: 'INSIGHTS',
     path: '/app/analytics',
     labelByRole: {
-      owner: 'Analytics & Reports',
-      admin: 'Analytics & Reports',
-      operations_manager: 'Analytics & Reports',
+      owner: 'Analytics',
+      admin: 'Analytics',
+      operations_manager: 'Analytics',
     },
-    requiredPermission: 'analytics.view',
     mobilePrimaryFor: ['owner', 'admin', 'operations_manager'],
   },
   {
@@ -264,23 +322,18 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     group: 'ADMINISTRATION',
     path: '/app/team',
     labelByRole: {
-      owner: 'Team & Crews',
-      admin: 'Team & Crews',
-      operations_manager: 'Team & Crews',
+      owner: 'Team and Crews',
+      admin: 'Team and Crews',
     },
-    requiredPermission: 'team.view',
   },
   {
     id: 'roads',
     group: 'ADMINISTRATION',
     path: '/app/roads',
     labelByRole: {
-      owner: 'Roads & Contracts',
-      admin: 'Roads & Contracts',
-      operations_manager: 'Roads & Contracts',
-      field_inspector: 'Roads & Contracts',
+      owner: 'Roads and Contracts',
+      admin: 'Roads and Contracts',
     },
-    requiredPermission: 'roads.view',
   },
   {
     id: 'settings',
@@ -288,35 +341,40 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     path: '/app/settings',
     labelByRole: {
       owner: 'Settings',
-      admin: 'Settings',
-      operations_manager: 'Settings',
-      field_inspector: 'Settings',
     },
-    requiredPermission: 'settings.account',
   },
 ];
 
+const NAV_ITEMS_BY_ID = new Map<NavItemId, NavItemConfig>(NAV_ITEMS.map((item) => [item.id, item]));
+
 export function getNavForRole(role: Role): Array<NavItemConfig & { label: string }> {
-  return NAV_ITEMS.filter((item) => {
-    if (!item.labelByRole[role]) return false;
-    if (item.id === 'repairs') {
-      return hasPermission(role, 'repair.view_all') || hasPermission(role, 'repair.view_assigned');
-    }
-    return hasPermission(role, item.requiredPermission);
-  }).map((item) => ({
-    ...item,
-    label: item.labelByRole[role]!,
-  }));
+  const orderedIds = ROLE_NAV_MAP[role] ?? [];
+  return orderedIds
+    .map((id) => NAV_ITEMS_BY_ID.get(id))
+    .filter((item): item is NavItemConfig => Boolean(item))
+    .map((item) => ({
+      ...item,
+      label: item.labelByRole[role] ?? item.id,
+    }));
 }
 
 export function canAccessRoute(role: Role, pathname: string): boolean {
-  if (pathname.startsWith('/app/analytics')) return hasPermission(role, 'analytics.view');
-  if (pathname.startsWith('/app/team')) return hasPermission(role, 'team.view');
-  if (pathname.startsWith('/app/inspections/new')) return hasPermission(role, 'inspection.create');
-  if (pathname.startsWith('/app/detection')) return hasPermission(role, 'detection.run');
-  if (pathname.startsWith('/app/repairs')) {
-    return hasPermission(role, 'repair.view_all') || hasPermission(role, 'repair.view_assigned');
+  const allowedIds = new Set<NavItemId>(ROLE_NAV_MAP[role] ?? []);
+  if (pathname === '/app' || pathname === '/app/') return true;
+  // Specific sub-routes checked before parent prefixes
+  if (pathname.startsWith('/app/inspections/new')) {
+    return allowedIds.has('new_inspection') || allowedIds.has('inspections');
   }
-  if (pathname.startsWith('/app/verification')) return hasPermission(role, 'verification.view_queue');
-  return true;
+  if (pathname.startsWith('/app/inspections')) return allowedIds.has('inspections');
+  if (pathname.startsWith('/app/overview')) return allowedIds.has('overview');
+  if (pathname.startsWith('/app/detection')) return allowedIds.has('detection');
+  if (pathname.startsWith('/app/map')) return allowedIds.has('map');
+  if (pathname.startsWith('/app/repairs')) return allowedIds.has('repairs');
+  if (pathname.startsWith('/app/verification')) return allowedIds.has('verification');
+  if (pathname.startsWith('/app/recurrence')) return allowedIds.has('recurrence');
+  if (pathname.startsWith('/app/analytics')) return allowedIds.has('analytics');
+  if (pathname.startsWith('/app/team')) return allowedIds.has('team');
+  if (pathname.startsWith('/app/roads')) return allowedIds.has('roads');
+  if (pathname.startsWith('/app/settings')) return allowedIds.has('settings');
+  return false;
 }

@@ -63,24 +63,58 @@ describe('RBAC — Four-Role Matrix', () => {
     expect(hasPermission('field_inspector', 'roads.manage')).toBe(false);
   });
 
-  it('enforces navigation and route guards per role', () => {
+  it('enforces unified navigation and route guards per role', () => {
+    const ownerNav = getNavForRole('owner').map((n) => n.id);
+    const adminNav = getNavForRole('admin').map((n) => n.id);
     const opsNav = getNavForRole('operations_manager').map((n) => n.id);
     const inspectorNav = getNavForRole('field_inspector').map((n) => n.id);
 
-    expect(opsNav).toContain('analytics');
-    expect(opsNav).toContain('team');
-    expect(opsNav).toContain('verification');
-    expect(inspectorNav).not.toContain('analytics');
-    expect(inspectorNav).not.toContain('team');
-    expect(inspectorNav).not.toContain('verification');
-    expect(inspectorNav).toContain('repairs');
+    expect(ownerNav).toEqual([
+      'overview',
+      'inspections',
+      'detection',
+      'map',
+      'repairs',
+      'verification',
+      'recurrence',
+      'analytics',
+      'team',
+      'roads',
+      'settings',
+    ]);
+    expect(adminNav).toEqual(ownerNav.filter((id) => id !== 'settings'));
+    expect(opsNav).toEqual([
+      'overview',
+      'inspections',
+      'detection',
+      'map',
+      'repairs',
+      'verification',
+      'recurrence',
+      'analytics',
+    ]);
+    expect(inspectorNav).toEqual([
+      'inspections',
+      'new_inspection',
+      'detection',
+      'repairs',
+      'verification',
+      'map',
+    ]);
 
+    expect(canAccessRoute('owner', '/app/settings')).toBe(true);
+    expect(canAccessRoute('admin', '/app/settings')).toBe(false);
+    expect(canAccessRoute('admin', '/app/team')).toBe(true);
     expect(canAccessRoute('operations_manager', '/app/analytics')).toBe(true);
     expect(canAccessRoute('operations_manager', '/app/verification')).toBe(true);
-    expect(canAccessRoute('admin', '/app/team')).toBe(true);
+    expect(canAccessRoute('operations_manager', '/app/team')).toBe(false);
+    expect(canAccessRoute('operations_manager', '/app/roads')).toBe(false);
+    expect(canAccessRoute('field_inspector', '/app/overview')).toBe(false);
+    expect(canAccessRoute('field_inspector', '/app/inspections')).toBe(true);
+    expect(canAccessRoute('field_inspector', '/app/inspections/new')).toBe(true);
     expect(canAccessRoute('field_inspector', '/app/analytics')).toBe(false);
     expect(canAccessRoute('field_inspector', '/app/team')).toBe(false);
-    expect(canAccessRoute('field_inspector', '/app/verification')).toBe(false);
+    expect(canAccessRoute('field_inspector', '/app/verification')).toBe(true);
     expect(canAccessRoute('field_inspector', '/app/repairs')).toBe(true);
   });
 });

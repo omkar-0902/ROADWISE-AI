@@ -15,6 +15,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  PlusCircle,
   Route as RouteIcon,
   ScanSearch,
   Search,
@@ -35,6 +36,7 @@ const RAIL_STORAGE_KEY = 'roadwise_ai_rail_collapsed_v1';
 const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   overview: LayoutDashboard,
   inspections: ClipboardList,
+  new_inspection: PlusCircle,
   detection: ScanSearch,
   map: MapIcon,
   repairs: Wrench,
@@ -143,7 +145,7 @@ export const AppShell: React.FC = () => {
         <div className="h-[64px] px-[16px] border-b border-outline flex items-center justify-between gap-[8px]">
           <button
             type="button"
-            onClick={() => navigate('/app/overview')}
+            onClick={() => navigate(getRoleHomePath(session.user.role))}
             className="flex items-center gap-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-tag"
           >
             <Logo variant={collapsed ? 'mark' : 'lockup'} size={28} href="" />
@@ -192,6 +194,7 @@ export const AppShell: React.FC = () => {
                     <NavLink
                       key={item.id}
                       to={item.path}
+                      end={item.id === 'inspections'}
                       title={collapsed ? item.label : undefined}
                       className={({ isActive }) =>
                         `relative flex items-center gap-[10px] px-[16px] py-[9px] text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
@@ -221,23 +224,6 @@ export const AppShell: React.FC = () => {
           })}
         </nav>
 
-        {/* Demo data indicator */}
-        {session.isDemoMode && (
-          <div className="px-[14px] py-[10px] border-t border-outline bg-surface-soft text-[12px] text-on-surface-secondary">
-            {collapsed ? (
-              <span className="font-mono text-[11px] block text-center" title="Prototype demo data active">
-                DEMO
-              </span>
-            ) : (
-              <div className="flex items-center justify-between gap-[6px]">
-                <span className="font-mono text-[11px] uppercase tracking-[0.06em]">
-                  Demo data active
-                </span>
-                <span className="w-[7px] h-[7px] rounded-full bg-primary" aria-hidden="true" />
-              </div>
-            )}
-          </div>
-        )}
       </aside>
 
       {/* Main Column */}
@@ -246,7 +232,15 @@ export const AppShell: React.FC = () => {
         <header className="h-[64px] bg-surface border-b border-outline px-[16px] md:px-[24px] flex items-center justify-between gap-[12px] sticky top-0 z-30">
           <div className="flex items-center gap-[12px] min-w-0">
             <div className="md:hidden">
-              <Logo variant="mark" size={26} href="/app/overview" onClick={(e) => { e.preventDefault(); navigate('/app/overview'); }} />
+              <Logo
+                variant="mark"
+                size={26}
+                href={getRoleHomePath(session.user.role)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(getRoleHomePath(session.user.role));
+                }}
+              />
             </div>
             <div className="min-w-0">
               <div className="hidden sm:flex items-center gap-[6px] font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
@@ -384,11 +378,6 @@ export const AppShell: React.FC = () => {
                       {session.user.name}
                     </div>
                     <div className="text-[12px] text-on-surface-secondary">{session.user.email}</div>
-                    {session.isDemoMode && (
-                      <span className="inline-block mt-[6px] px-[6px] py-[2px] rounded-tag bg-primary-tint text-primary font-mono text-[11px] uppercase">
-                        Prototype demo access
-                      </span>
-                    )}
                   </div>
 
                   {appConfig.demoMode && (
