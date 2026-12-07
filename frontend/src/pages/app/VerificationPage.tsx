@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, HelpCircle, RotateCcw } from 'lucide-react';
+import { CheckCircle2, HelpCircle, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission } from '../../auth/rbac';
 import { BeforeAfterSlider } from '../../components/app/BeforeAfterSlider';
@@ -22,33 +22,67 @@ export const VerificationPage: React.FC = () => {
   const navigate = useNavigate();
   const { pushToast } = useToast();
 
-  const [queue, setQueue] = useState<InspectionEnriched[]>([]);
+  const [repairsWithEvidence, setRepairsWithEvidence] = useState<InspectionEnriched[]>([]);
   const [selected, setSelected] = useState<InspectionEnriched | null>(null);
   const [afterIdx, setAfterIdx] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [outcome, setOutcome] = useState<VerificationOutcome>('Verified');
   const [reason, setReason] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
-    if (!requestContext) return;
+    if (!requestContext || !session) return;
     setLoading(true);
+    setError(null);
     try {
-      const q = await dataRepository.listVerificationQueue(requestContext);
-      setQueue(q);
-      const targetId = id ?? q[0]?.inspection.id;
+      const canViewVerQueue = hasPermission(session.user.role, 'verification.view_queue');
+      const [verQueue, repairBoard] = await Promise.all([
+        canViewVerQueue
+          ? dataRepository.listVerificationQueue(requestContext)
+          : Promise.resolve([]),
+        dataRepository.listRepairs(requestContext),
+      ]);
+
+      // Combine queue + all repairs with uploaded evidence or verification history so EVERY repair with evidence is visible
+      const mergedMap = new Map<string, InspectionEnriched>();
+      for (const item of [...verQueue, ...repairBoard]) {
+        const hasEvidence =
+          item.evidence !== null ||
+          item.verificationDecisions.length > 0 ||
+          ['Awaiting Verification', 'Verified', 'Needs Rework'].includes(item.inspection.status);
+        if (hasEvidence && !mergedMap.has(item.inspection.id)) {
+          mergedMap.set(item.inspection.id, item);
+        }
+      }
+
+      const combined = Array.from(mergedMap.values()).sort((a, b) => {
+        const aAwait = a.inspection.status === 'Awaiting Verification' ? 0 : 1;
+        const bAwait = b.inspection.status === 'Awaiting Verification' ? 0 : 1;
+        if (aAwait !== bAwait) return aAwait - bAwait;
+        return b.inspection.submittedAt.localeCompare(a.inspection.submittedAt);
+      });
+
+      setRepairsWithEvidence(combined);
+      const targetId = id ?? combined[0]?.inspection.id;
       if (targetId) {
-        const item = await dataRepository.getInspection(requestContext, targetId);
+        const fromList = combined.find((c) => c.inspection.id === targetId);
+        const item = fromList ?? (await dataRepository.getInspection(requestContext, targetId));
         setSelected(item);
         setAfterIdx(0);
+        setDecisionError(null);
       } else {
         setSelected(null);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load verification repairs.');
     } finally {
       setLoading(false);
     }
-  }, [requestContext, id]);
+  }, [requestContext, session, id]);
 
   useEffect(() => {
     load();
@@ -60,6 +94,8 @@ export const VerificationPage: React.FC = () => {
 
   const handleConfirmDecision = async () => {
     if (!requestContext || !selected) return;
+    setDecisionError(null);
+    setSubmitting(true);
     try {
       await dataRepository.recordVerificationDecision(requestContext, selected.inspection.id, {
         outcome,
@@ -70,7 +106,12 @@ export const VerificationPage: React.FC = () => {
       setReason('');
       load();
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Decision failed.', 'error');
+      const msg = err instanceof Error ? err.message : 'Decision failed.';
+      setDecisionError(msg);
+      setConfirmOpen(false);
+      pushToast(msg, 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -83,44 +124,69 @@ export const VerificationPage: React.FC = () => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="space-y-[16px]">
+        <PageHeader
+          eyebrow={canDecide ? 'Repair Verification' : 'Repair Verification (Read-Only)'}
+          title="Verification"
+          subtitle="Image comparison does not prove a repair. Human review is the final decision."
+        />
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] text-[#B42318] px-[16px] py-[12px] rounded flex items-center justify-between gap-[12px]"
+        >
+          <span className="text-[13px]">{error}</span>
+          <button
+            type="button"
+            onClick={load}
+            className="px-[10px] py-[5px] border border-[#B42318]/40 rounded text-[12px] font-medium hover:bg-surface"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!selected) {
     return (
       <div className="space-y-[16px]">
         <PageHeader
-          eyebrow="Repair Verification"
-          title="Verification Queue"
+          eyebrow={canDecide ? 'Repair Verification' : 'Repair Verification (Read-Only)'}
+          title="Verification"
           subtitle="Image comparison does not prove a repair. Human review is the final decision."
         />
         <EmptyState
           variant="verification"
-          title="No jobs awaiting verification"
-          description="Submitted repairs with after-repair photos will appear here ordered by waiting time."
+          title="No repairs with evidence yet"
+          description="Submitted repairs with before/after repair photographs and verification outcomes will appear here."
         />
       </div>
     );
   }
 
-  const afterImages = selected.evidence?.afterImageUrls ?? ['/images/road/rw-06-repair-after-1280.jpg'];
+  const beforeUrl = selected.evidence?.beforeImageUrl ?? selected.inspection.imageUrl;
+  const afterImages = selected.evidence?.afterImageUrls ?? [];
   const activeAfter = afterImages[afterIdx] ?? afterImages[0];
 
   return (
     <div className="space-y-[16px]">
       <PageHeader
-        eyebrow={canDecide ? 'Verification Queue' : 'Verification Oversight (Read-Only)'}
+        eyebrow={canDecide ? 'Verification & Evidence' : 'Verification Outcomes (Read-Only)'}
         title={`${selected.inspection.code} · ${selected.road.code}`}
-        subtitle="Image comparison does not prove a repair. Your review is the final decision."
+        subtitle="Inspect before/after repair photos for every repair with evidence. Operations Managers, Admins, and Owners record decisions."
         actions={
-          queue.length > 0 && (
+          repairsWithEvidence.length > 0 && (
             <select
-              aria-label="Select job from verification queue"
+              aria-label="Select repair with evidence"
               value={selected.inspection.id}
               onChange={(e) => navigate(`/app/verification/${e.target.value}`)}
               className="px-[10px] py-[7px] border border-outline rounded text-[13px] bg-surface"
             >
-              {queue.map((q) => (
-                <option key={q.inspection.id} value={q.inspection.id}>
-                  {q.inspection.code} · {q.road.code}
-                  {q.inspection.unableToConfirmFlag ? ' (Unable to confirm)' : ''}
+              {repairsWithEvidence.map((item) => (
+                <option key={item.inspection.id} value={item.inspection.id}>
+                  {item.inspection.code} · {item.road.code} ({item.inspection.status})
                 </option>
               ))}
             </select>
@@ -129,17 +195,66 @@ export const VerificationPage: React.FC = () => {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
-        {/* Left: Before / After Slider */}
-        <div className="lg:col-span-8 space-y-[10px]">
-          <BeforeAfterSlider
-            beforeUrl={selected.evidence?.beforeImageUrl ?? selected.inspection.imageUrl}
-            afterUrl={activeAfter}
-          />
+        {/* Left: All Repairs with Evidence Selector */}
+        <div className="lg:col-span-3 border border-outline bg-surface divide-y divide-outline self-start max-h-[640px] overflow-y-auto">
+          <div className="px-[12px] py-[10px] bg-surface-soft font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
+            Repairs With Evidence ({repairsWithEvidence.length})
+          </div>
+          {repairsWithEvidence.map((item) => {
+            const isSel = item.inspection.id === selected.inspection.id;
+            const afterCount = item.evidence?.afterImageUrls.length ?? 0;
+            return (
+              <button
+                key={item.inspection.id}
+                type="button"
+                onClick={() => navigate(`/app/verification/${item.inspection.id}`)}
+                className={`w-full text-left p-[12px] space-y-[6px] transition-colors ${
+                  isSel ? 'bg-primary-tint/50' : 'hover:bg-surface-soft'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-[6px]">
+                  <SegmentTag>{item.inspection.code}</SegmentTag>
+                  <StatusChip
+                    status={item.inspection.status}
+                    unableToConfirm={Boolean(item.inspection.unableToConfirmFlag)}
+                  />
+                </div>
+                <div className="text-[13px] font-medium text-on-surface truncate">
+                  {item.road.code} · {item.road.name}
+                </div>
+                <div className="font-mono text-[11px] text-on-surface-secondary flex items-center justify-between">
+                  <span>{item.crew?.name ?? 'Crew'}</span>
+                  <span>{afterCount} after photo(s)</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
 
-          {afterImages.length > 1 && (
-            <div className="flex items-center gap-[8px]">
+        {/* Center: Before / After Slider & Photo Gallery */}
+        <div className="lg:col-span-5 space-y-[10px]">
+          {activeAfter ? (
+            <BeforeAfterSlider beforeUrl={beforeUrl} afterUrl={activeAfter} />
+          ) : (
+            <div className="border border-outline bg-surface p-[16px] space-y-[12px]">
+              <div className="bg-asphalt-950 p-[6px]">
+                <img
+                  src={resolveMediaUrl(beforeUrl)}
+                  alt={`Before repair for ${selected.inspection.code}`}
+                  className="w-full h-[280px] object-contain"
+                />
+              </div>
+              <div className="flex items-center gap-[8px] text-[13px] text-on-surface-secondary">
+                <ImageIcon className="w-[15px] h-[15px]" />
+                <span>No after-repair photos have been uploaded for this repair yet.</span>
+              </div>
+            </div>
+          )}
+
+          {afterImages.length > 0 && (
+            <div className="flex flex-wrap items-center gap-[8px]">
               <span className="font-mono text-[11px] uppercase text-on-surface-secondary">
-                After-repair photos:
+                After-repair photos ({afterImages.length}):
               </span>
               {afterImages.map((url, idx) => (
                 <button
@@ -150,14 +265,18 @@ export const VerificationPage: React.FC = () => {
                     idx === afterIdx ? 'border-primary' : 'border-outline'
                   }`}
                 >
-                  <img src={resolveMediaUrl(url)} alt={`After ${idx + 1}`} className="w-[56px] h-[38px] object-cover" />
+                  <img
+                    src={resolveMediaUrl(url)}
+                    alt={`After ${idx + 1}`}
+                    className="w-[56px] h-[38px] object-cover"
+                  />
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Right: Evidence Metadata & Decision Panel */}
+        {/* Right: Evidence Metadata, Decision Panel & Outcomes History */}
         <div className="lg:col-span-4 space-y-[14px]">
           <div className="border border-outline bg-surface p-[16px] space-y-[10px]">
             <div className="flex items-center justify-between gap-[8px]">
@@ -168,7 +287,12 @@ export const VerificationPage: React.FC = () => {
               />
             </div>
             <div className="text-[13px] text-on-surface">
-              <strong>Crew notes:</strong> {selected.evidence?.notes ?? selected.repairTask?.notes}
+              <strong>Repair notes:</strong>{' '}
+              {selected.evidence?.notes || selected.repairTask?.notes || '—'}
+            </div>
+            <div className="text-[12px] text-on-surface-secondary">
+              Submitted by: {selected.submitter.name}
+              {selected.crew ? ` · Crew: ${selected.crew.name}` : ''}
             </div>
             <div className="font-mono text-[11px] text-on-surface-secondary">
               {selected.road.code} · {selected.inspection.latitude.toFixed(4)},{' '}
@@ -176,7 +300,16 @@ export const VerificationPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Decision Panel */}
+          {decisionError && (
+            <div
+              role="alert"
+              className="p-[12px] border border-[#B42318]/40 bg-[#FEF3F2] text-[#B42318] text-[13px] rounded"
+            >
+              {decisionError}
+            </div>
+          )}
+
+          {/* Decision Panel: management roles only */}
           {canDecide && selected.inspection.status === 'Awaiting Verification' ? (
             <div className="border border-outline bg-surface p-[16px] space-y-[12px]">
               <h2 className="font-display text-[17px] font-medium text-on-surface">
@@ -193,7 +326,7 @@ export const VerificationPage: React.FC = () => {
                     },
                     {
                       value: 'Needs Rework' as const,
-                      desc: 'Returns job to crew for corrective work.',
+                      desc: 'Returns job for corrective work.',
                       Icon: RotateCcw,
                     },
                     {
@@ -243,7 +376,7 @@ export const VerificationPage: React.FC = () => {
 
               <button
                 type="button"
-                disabled={reason.trim().length < 3}
+                disabled={reason.trim().length < 3 || submitting}
                 onClick={() => setConfirmOpen(true)}
                 className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-45"
               >
@@ -251,10 +384,10 @@ export const VerificationPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="border border-outline bg-surface p-[16px] text-[13px] text-on-surface-secondary">
+            <div className="border border-outline bg-surface p-[14px] text-[13px] text-on-surface-secondary">
               {canDecide
                 ? 'This job is not currently awaiting verification.'
-                : 'Oversight mode: Verification Officers record verification decisions.'}
+                : 'Read-only view: only an Operations Manager, Admin, or Owner can record verification decisions.'}
             </div>
           )}
 
@@ -291,7 +424,7 @@ export const VerificationPage: React.FC = () => {
         open={confirmOpen}
         title={`Confirm "${outcome}"`}
         description={`Record verification outcome "${outcome}" for ${selected.inspection.code}? Verification decisions are immutable.`}
-        confirmLabel="Record decision"
+        confirmLabel={submitting ? 'Submitting…' : 'Record decision'}
         onConfirm={handleConfirmDecision}
         onCancel={() => setConfirmOpen(false)}
       />

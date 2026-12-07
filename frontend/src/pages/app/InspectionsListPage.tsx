@@ -1,17 +1,29 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Download, Plus, Search } from 'lucide-react';
+import { Camera, CheckCircle2, Download, Plus, Search, Wrench } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { DataTable, type ColumnDef } from '../../components/app/DataTable';
+import { Drawer } from '../../components/app/Drawer';
+import { EmptyState } from '../../components/app/EmptyState';
 import { PageHeader } from '../../components/app/PageHeader';
 import { PriorityBar } from '../../components/app/PriorityBar';
 import { RoadResponsibilityBadge } from '../../components/app/RoadResponsibilityBadge';
 import { SegmentTag } from '../../components/app/SegmentTag';
 import { SampleMark, StatusChip } from '../../components/app/StatusChip';
+import { Timeline } from '../../components/app/Timeline';
+import { useToast } from '../../components/app/Toast';
+import { resolveMediaUrl } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched, InspectionListFilters } from '../../services/repository/DataRepository';
-import type { InspectionStatus, PriorityBand, ResponsibilityType, Road, Severity } from '../../types/domain';
+import type {
+  ActivityEvent,
+  InspectionStatus,
+  PriorityBand,
+  ResponsibilityType,
+  Road,
+  Severity,
+} from '../../types/domain';
 
 const ALL_STATUSES: InspectionStatus[] = [
   'New',
@@ -28,12 +40,21 @@ export const InspectionsListPage: React.FC = () => {
   const { session, requestContext } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pushToast } = useToast();
 
   const [roads, setRoads] = useState<Road[]>([]);
   const [rows, setRows] = useState<InspectionEnriched[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Field Inspector home sections (My Repairs & Recent Activity)
+  const [myRepairs, setMyRepairs] = useState<InspectionEnriched[]>([]);
+  const [recentActivity, setRecentActivity] = useState<ActivityEvent[]>([]);
+  const [jobTarget, setJobTarget] = useState<InspectionEnriched | null>(null);
+  const [workNotes, setWorkNotes] = useState('');
+  const [afterPhotos, setAfterPhotos] = useState<string[]>([]);
+  const [updatingJob, setUpdatingJob] = useState(false);
 
   const search = searchParams.get('q') ?? '';
   const status = (searchParams.get('status') as InspectionStatus | 'ALL') ?? 'ALL';
@@ -57,12 +78,14 @@ export const InspectionsListPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
+  const isFieldInspector = session?.user.role === 'field_inspector';
+
   const loadData = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
     setError(null);
     try {
-      const [roadList, res] = await Promise.all([
+      const [roadList, res, repairsList] = await Promise.all([
         dataRepository.listRoads(requestContext),
         dataRepository.listInspections(requestContext, {
           search,
@@ -77,16 +100,46 @@ export const InspectionsListPage: React.FC = () => {
           page,
           pageSize: 12,
         }),
+        isFieldInspector ? dataRepository.listRepairs(requestContext) : Promise.resolve([]),
       ]);
       setRoads(roadList);
       setRows(res.items);
       setTotal(res.total);
+      setMyRepairs(repairsList);
+
+      if (isFieldInspector && res.items.length > 0) {
+        const activityLists = await Promise.all(
+          res.items.slice(0, 3).map((item) =>
+            dataRepository.listActivity(requestContext, item.inspection.id).catch(() => [])
+          )
+        );
+        const merged = activityLists
+          .flat()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 6);
+        setRecentActivity(merged);
+      } else {
+        setRecentActivity([]);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load inspections.');
     } finally {
       setLoading(false);
     }
-  }, [requestContext, search, status, severity, priorityBand, roadId, responsibility, overdueOnly, sortBy, sortDir, page]);
+  }, [
+    requestContext,
+    search,
+    status,
+    severity,
+    priorityBand,
+    roadId,
+    responsibility,
+    overdueOnly,
+    sortBy,
+    sortDir,
+    page,
+    isFieldInspector,
+  ]);
 
   useEffect(() => {
     loadData();
@@ -96,6 +149,7 @@ export const InspectionsListPage: React.FC = () => {
 
   const canExport = hasPermission(session.user.role, 'reports.export');
   const canCreate = hasPermission(session.user.role, 'inspection.create');
+  const isManager = isManagementRole(session.user.role);
 
   const handleExportCsv = async () => {
     if (!requestContext) return;
@@ -110,6 +164,47 @@ export const InspectionsListPage: React.FC = () => {
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to export inspections CSV.');
+    }
+  };
+
+  const handleInspectorPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || !requestContext) return;
+    try {
+      const uploaded = await Promise.all(
+        Array.from(files).map((file) => dataRepository.uploadImage(requestContext, file))
+      );
+      setAfterPhotos((prev) => [...prev, ...uploaded.map((u) => u.imageUrl)]);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to upload photo.', 'error');
+    }
+  };
+
+  const handleInspectorRepairProgress = async (
+    nextStatus: 'In Progress' | 'Awaiting Verification'
+  ) => {
+    if (!requestContext || !jobTarget?.repairTask) return;
+    setUpdatingJob(true);
+    try {
+      await dataRepository.updateRepairProgress(requestContext, jobTarget.repairTask.id, {
+        status: nextStatus,
+        notes: workNotes || jobTarget.repairTask.notes,
+        afterImageUrls: nextStatus === 'Awaiting Verification' ? afterPhotos : undefined,
+      });
+      pushToast(
+        nextStatus === 'In Progress'
+          ? `${jobTarget.inspection.code} marked In Progress.`
+          : `${jobTarget.inspection.code} submitted for verification.`,
+        'success'
+      );
+      setJobTarget(null);
+      setAfterPhotos([]);
+      setWorkNotes('');
+      loadData();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Update failed.', 'error');
+    } finally {
+      setUpdatingJob(false);
     }
   };
 
@@ -203,16 +298,18 @@ export const InspectionsListPage: React.FC = () => {
     },
   ];
 
+  const activeMyRepairs = myRepairs.filter((r) => r.repairTask !== null);
+
   return (
-    <div className="space-y-[18px]">
+    <div className="space-y-[20px]">
       <PageHeader
-        eyebrow={
-          isManagementRole(session.user.role)
-            ? 'All Organisation Reports'
-            : 'My & Scoped Inspections'
+        eyebrow={isManager ? 'All Organisation Reports' : 'Field Inspector · Scoped Workspace'}
+        title={isManager ? 'Inspections & Reports' : 'My Inspections'}
+        subtitle={
+          isManager
+            ? 'Search, filter, and inspect road damage reports across the maintenance lifecycle.'
+            : 'Inspections you submitted or linked to your crews, your repair progress updates, and recent activity.'
         }
-        title={isManagementRole(session.user.role) ? 'Inspections & Reports' : 'My Inspections'}
-        subtitle="Search, filter, and inspect road damage reports across the maintenance lifecycle."
         actions={
           <>
             {canExport && (
@@ -229,10 +326,10 @@ export const InspectionsListPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/app/inspections/new')}
-                className="inline-flex items-center gap-[6px] px-[14px] py-[8px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
+                className="inline-flex items-center gap-[6px] px-[16px] py-[9px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
               >
                 <Plus className="w-[16px] h-[16px]" />
-                New inspection
+                New Inspection
               </button>
             )}
           </>
@@ -324,6 +421,8 @@ export const InspectionsListPage: React.FC = () => {
         loading={loading}
         error={error}
         onRetry={loadData}
+        emptyTitle="No inspections match your filters"
+        emptyDescription="Submit a new road inspection or adjust your search and filter criteria."
         sortBy={sortBy}
         sortDir={sortDir}
         onSort={handleSort}
@@ -352,6 +451,179 @@ export const InspectionsListPage: React.FC = () => {
           </div>
         )}
       />
+
+      {/* Field Inspector Home Sections: My Repairs + Recent Activity */}
+      {isFieldInspector && !loading && !error && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
+          <section className="lg:col-span-7 border border-outline bg-surface p-[18px] space-y-[12px]">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-[17px] font-medium text-on-surface inline-flex items-center gap-[8px]">
+                <Wrench className="w-[17px] h-[17px] text-primary" />
+                My Repairs ({activeMyRepairs.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('/app/repairs')}
+                className="text-[13px] text-primary hover:underline"
+              >
+                Open My Repairs
+              </button>
+            </div>
+
+            {activeMyRepairs.length === 0 ? (
+              <EmptyState
+                title="No repairs assigned yet"
+                description="Repairs linked to your submitted inspections or assigned to your crews will appear here for progress updates and after-repair photo uploads."
+              />
+            ) : (
+              <div className="divide-y divide-outline">
+                {activeMyRepairs.map((item) => {
+                  const canUpdate = ['Assigned', 'In Progress', 'Needs Rework'].includes(
+                    item.inspection.status
+                  );
+                  return (
+                    <div
+                      key={item.inspection.id}
+                      className="py-[10px] flex flex-wrap items-center justify-between gap-[10px]"
+                    >
+                      <div className="min-w-0 space-y-[3px]">
+                        <div className="flex items-center gap-[8px]">
+                          <SegmentTag>{item.inspection.code}</SegmentTag>
+                          <span className="text-[13px] font-medium text-on-surface">
+                            {item.road.code} · {item.crew?.name ?? 'Crew'}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] text-on-surface-secondary">
+                          Due {item.repairTask?.dueDate ?? '—'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-[8px]">
+                        <StatusChip status={item.inspection.status} isOverdue={item.isOverdue} />
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWorkNotes(item.repairTask?.notes ?? '');
+                              setAfterPhotos(item.evidence?.afterImageUrls ?? []);
+                              setJobTarget(item);
+                            }}
+                            className="px-[10px] py-[5px] rounded bg-primary text-on-primary text-[12px] font-medium hover:bg-primary-hover"
+                          >
+                            Update repair
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="lg:col-span-5 border border-outline bg-surface p-[18px] space-y-[12px]">
+            <h2 className="font-display text-[17px] font-medium text-on-surface">
+              Recent Activity
+            </h2>
+            {recentActivity.length === 0 ? (
+              <p className="text-[13px] text-on-surface-secondary">
+                No recent activity on your inspections yet.
+              </p>
+            ) : (
+              <Timeline events={recentActivity} />
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Field Inspector Repair Progress Drawer */}
+      <Drawer
+        open={Boolean(jobTarget)}
+        onClose={() => setJobTarget(null)}
+        title={jobTarget ? `Update Repair · ${jobTarget.inspection.code}` : ''}
+        subtitle={jobTarget ? `${jobTarget.road.code} · ${jobTarget.road.name}` : ''}
+      >
+        {jobTarget && (
+          <div className="space-y-[16px]">
+            <StatusChip status={jobTarget.inspection.status} isOverdue={jobTarget.isOverdue} />
+
+            <div className="bg-asphalt-950 border border-asphalt-700 p-[4px]">
+              <img
+                src={resolveMediaUrl(jobTarget.inspection.imageUrl)}
+                alt="Before repair"
+                className="w-full h-[160px] object-cover rounded-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="insp-crew-notes" className="block text-[13px] font-medium mb-[4px]">
+                Work Notes
+              </label>
+              <textarea
+                id="insp-crew-notes"
+                rows={3}
+                value={workNotes}
+                onChange={(e) => setWorkNotes(e.target.value)}
+                placeholder="Record materials used, patch dimensions, or site conditions…"
+                className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
+              />
+            </div>
+
+            {['Assigned', 'Needs Rework'].includes(jobTarget.inspection.status) && (
+              <button
+                type="button"
+                disabled={updatingJob}
+                onClick={() => handleInspectorRepairProgress('In Progress')}
+                className="w-full py-[9px] rounded border border-primary text-primary text-[13px] font-medium hover:bg-primary-tint/40 disabled:opacity-50"
+              >
+                Mark In Progress
+              </button>
+            )}
+
+            {jobTarget.inspection.status === 'In Progress' && (
+              <div className="space-y-[10px] pt-[8px] border-t border-outline">
+                <div className="text-[13px] font-medium">
+                  After-Repair Evidence ({afterPhotos.length} photo(s))
+                </div>
+                <label className="cursor-pointer inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface-soft text-[13px] font-medium hover:bg-primary-tint">
+                  <Camera className="w-[15px] h-[15px] text-primary" />
+                  Upload after photo
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    capture="environment"
+                    onChange={handleInspectorPhotoUpload}
+                    className="sr-only"
+                  />
+                </label>
+
+                {afterPhotos.length > 0 && (
+                  <div className="grid grid-cols-3 gap-[6px]">
+                    {afterPhotos.map((url, idx) => (
+                      <img
+                        key={idx}
+                        src={resolveMediaUrl(url)}
+                        alt={`After repair ${idx + 1}`}
+                        className="h-[64px] w-full object-cover border border-outline"
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={afterPhotos.length === 0 || updatingJob}
+                  onClick={() => handleInspectorRepairProgress('Awaiting Verification')}
+                  className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-45 inline-flex items-center justify-center gap-[6px]"
+                >
+                  <CheckCircle2 className="w-[15px] h-[15px]" />
+                  Submit for Verification
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 };
