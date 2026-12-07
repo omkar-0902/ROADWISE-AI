@@ -143,12 +143,11 @@ def test_manual_detection_when_ai_finds_nothing_and_severity_override(client):
     owner_tok = reg["access_token"]
     ops_tok = invite_and_accept(client, owner_tok, "ops@manual.test", "Ops", "operations_manager")["access_token"]
     insp_tok = invite_and_accept(client, owner_tok, "insp@manual.test", "Insp", "field_inspector")["access_token"]
-    crew_acc = invite_and_accept(client, owner_tok, "crew@manual.test", "Crew", "maintenance_crew")
 
     crew = client.post(
         "/api/v1/team/crews",
         headers=auth_headers(ops_tok),
-        json={"name": "Crew Manual", "member_ids": [crew_acc["user"]["id"]]},
+        json={"name": "Crew Manual", "member_ids": []},
     ).json()
     road = client.post(
         "/api/v1/roads",

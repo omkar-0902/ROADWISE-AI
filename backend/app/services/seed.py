@@ -1,4 +1,4 @@
-"""Idempotent development seed script for two isolated organisations and all 6 roles."""
+"""Idempotent development seed script for two isolated organisations and 4 platform roles."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -9,7 +9,6 @@ from app.core.rbac import Role
 from app.core.security import hash_password
 from app.models.domain import (
     Crew,
-    CrewMember,
     Detection,
     DetectionRun,
     Inspection,
@@ -85,24 +84,6 @@ def seed_demo_data(db: Session) -> dict[str, str]:
             avatar_initials="RK",
             is_sample=True,
         ),
-        Role.MAINTENANCE_CREW: User(
-            org_id=org_abc.id,
-            name="Karthik Shetty",
-            email="crew@abcinfra.in",
-            password_hash=pw_hash,
-            role=Role.MAINTENANCE_CREW.value,
-            avatar_initials="KS",
-            is_sample=True,
-        ),
-        Role.VERIFICATION_OFFICER: User(
-            org_id=org_abc.id,
-            name="Meera Nair",
-            email="verifier@abcinfra.in",
-            password_hash=pw_hash,
-            role=Role.VERIFICATION_OFFICER.value,
-            avatar_initials="MN",
-            is_sample=True,
-        ),
     }
     metro_owner = User(
         org_id=org_metro.id,
@@ -119,13 +100,6 @@ def seed_demo_data(db: Session) -> dict[str, str]:
     crew_alpha = Crew(org_id=org_abc.id, name="Alpha Patch Crew", is_sample=True)
     db.add(crew_alpha)
     db.flush()
-    db.add(
-        CrewMember(
-            org_id=org_abc.id,
-            crew_id=crew_alpha.id,
-            user_id=abc_users[Role.MAINTENANCE_CREW].id,
-        )
-    )
 
     road_contract = Road(
         org_id=org_abc.id,
@@ -263,7 +237,7 @@ def seed_demo_data(db: Session) -> dict[str, str]:
             before_image_url=prior_insp.image_url,
             after_image_urls=["/images/road/rw-06-repair-after-1280.jpg"],
             notes="Compacted asphalt patch completed.",
-            uploaded_by=abc_users[Role.MAINTENANCE_CREW].id,
+            uploaded_by=abc_users[Role.FIELD_INSPECTOR].id,
             is_sample=True,
         )
     )
@@ -274,8 +248,8 @@ def seed_demo_data(db: Session) -> dict[str, str]:
             inspection_id=prior_insp.id,
             outcome="Verified",
             reason="Level surface verified on site.",
-            reviewer_id=abc_users[Role.VERIFICATION_OFFICER].id,
-            reviewer_name=abc_users[Role.VERIFICATION_OFFICER].name,
+            reviewer_id=abc_users[Role.OPERATIONS_MANAGER].id,
+            reviewer_name=abc_users[Role.OPERATIONS_MANAGER].name,
             is_sample=True,
         )
     )

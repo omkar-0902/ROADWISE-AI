@@ -7,8 +7,6 @@ class Role(StrEnum):
     ADMIN = "admin"
     OPERATIONS_MANAGER = "operations_manager"
     FIELD_INSPECTOR = "field_inspector"
-    MAINTENANCE_CREW = "maintenance_crew"
-    VERIFICATION_OFFICER = "verification_officer"
 
 
 ALL_ROLES: tuple[Role, ...] = tuple(Role)
@@ -85,6 +83,7 @@ _OPERATIONS_PERMS: FrozenSet[Permission] = frozenset(
         Permission.REPAIR_VIEW_ALL,
         Permission.REPAIR_REOPEN,
         Permission.VERIFICATION_VIEW_QUEUE,
+        Permission.VERIFICATION_DECIDE,
         Permission.RECURRENCE_VIEW,
         Permission.RECURRENCE_REVIEW,
         Permission.ANALYTICS_VIEW,
@@ -95,15 +94,15 @@ _OPERATIONS_PERMS: FrozenSet[Permission] = frozenset(
 
 _ADMIN_PERMS: FrozenSet[Permission] = _OPERATIONS_PERMS | frozenset(
     {
-        Permission.ORG_EDIT_PROFILE,
         Permission.TEAM_MANAGE_MEMBERS,
-        Permission.SETTINGS_ORG,
     }
 )
 
 _OWNER_PERMS: FrozenSet[Permission] = _ADMIN_PERMS | frozenset(
     {
         Permission.TEAM_MANAGE_ADMINS,
+        Permission.ORG_EDIT_PROFILE,
+        Permission.SETTINGS_ORG,
     }
 )
 
@@ -120,29 +119,8 @@ ROLE_PERMISSIONS: dict[Role, FrozenSet[Permission]] = {
             Permission.DETECTION_REVIEW,
             Permission.SEVERITY_SET,
             Permission.PRIORITY_VIEW,
-            Permission.RECURRENCE_VIEW,
-            Permission.SETTINGS_ACCOUNT,
-        }
-    ),
-    Role.MAINTENANCE_CREW: frozenset(
-        {
-            Permission.ROADS_VIEW,
-            Permission.INSPECTION_VIEW_SCOPED,
-            Permission.PRIORITY_VIEW,
             Permission.REPAIR_VIEW_ASSIGNED,
             Permission.REPAIR_UPDATE_PROGRESS,
-            Permission.RECURRENCE_VIEW,
-            Permission.SETTINGS_ACCOUNT,
-        }
-    ),
-    Role.VERIFICATION_OFFICER: frozenset(
-        {
-            Permission.ROADS_VIEW,
-            Permission.INSPECTION_VIEW_SCOPED,
-            Permission.PRIORITY_VIEW,
-            Permission.REPAIR_VIEW_ALL,
-            Permission.VERIFICATION_VIEW_QUEUE,
-            Permission.VERIFICATION_DECIDE,
             Permission.RECURRENCE_VIEW,
             Permission.SETTINGS_ACCOUNT,
         }

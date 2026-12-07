@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.core.rbac import Role
+from app.core.rbac import ALL_ROLES, Role
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.domain import Invitation, Organisation, User
 from app.schemas.auth import (
@@ -97,6 +97,13 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Account is {user.status}.",
         )
+    if payload.role is not None:
+        requested_role = payload.role.strip()
+        if requested_role != user.role:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Selected role '{requested_role}' does not match this account's role ('{user.role}').",
+            )
 
     org = db.query(Organisation).filter(Organisation.id == user.org_id).first()
     if org is None:
@@ -121,6 +128,12 @@ def accept_invite(payload: AcceptInviteRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitation token not found.")
     if invite.accepted_at is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Invitation has already been accepted.")
+
+    if invite.role == Role.OWNER.value or invite.role not in {r.value for r in ALL_ROLES}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This invitation specifies a role that cannot be assigned.",
+        )
 
     email = invite.email.strip().lower()
     existing_user = db.query(User).filter(User.email == email).first()

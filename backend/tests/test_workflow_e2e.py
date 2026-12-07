@@ -7,14 +7,11 @@ def test_full_roadwise_workflow_e2e(client):
     owner_tok = reg["access_token"]
     ops_tok = invite_and_accept(client, owner_tok, "ops@e2e.test", "Ops Lead", "operations_manager")["access_token"]
     insp_tok = invite_and_accept(client, owner_tok, "insp@e2e.test", "Field Insp", "field_inspector")["access_token"]
-    crew_acc = invite_and_accept(client, owner_tok, "crew@e2e.test", "Crew Lead", "maintenance_crew")
-    crew_tok = crew_acc["access_token"]
-    ver_tok = invite_and_accept(client, owner_tok, "ver@e2e.test", "Ver Officer", "verification_officer")["access_token"]
 
     crew_res = client.post(
         "/api/v1/team/crews",
         headers=auth_headers(ops_tok),
-        json={"name": "Patch Team A", "member_ids": [crew_acc["user"]["id"]]},
+        json={"name": "Patch Team A", "member_ids": []},
     )
     assert crew_res.status_code == 201
     crew_id = crew_res.json()["id"]
@@ -152,11 +149,11 @@ def test_full_roadwise_workflow_e2e(client):
     assert assign_res.status_code == 200
     assert assign_res.json()["inspection"]["status"] == "Assigned"
 
-    task_id = client.get("/api/v1/repairs", headers=auth_headers(crew_tok)).json()[0]["id"]
+    task_id = client.get("/api/v1/repairs", headers=auth_headers(insp_tok)).json()[0]["id"]
     assert (
         client.patch(
             f"/api/v1/repairs/{task_id}/progress",
-            headers=auth_headers(crew_tok),
+            headers=auth_headers(insp_tok),
             json={"status": "In Progress"},
         ).status_code
         == 200
@@ -164,7 +161,7 @@ def test_full_roadwise_workflow_e2e(client):
     assert (
         client.patch(
             f"/api/v1/repairs/{task_id}/progress",
-            headers=auth_headers(crew_tok),
+            headers=auth_headers(insp_tok),
             json={"status": "Awaiting Verification"},
         ).status_code
         == 400
@@ -172,12 +169,12 @@ def test_full_roadwise_workflow_e2e(client):
 
     after_upload = client.post(
         "/api/v1/inspections/upload-image",
-        headers=auth_headers(crew_tok),
+        headers=auth_headers(insp_tok),
         files={"file": ("after.png", make_png_bytes(640, 480, (30, 30, 30)), "image/png")},
     ).json()
     submit_ver = client.patch(
         f"/api/v1/repairs/{task_id}/progress",
-        headers=auth_headers(crew_tok),
+        headers=auth_headers(insp_tok),
         json={
             "status": "Awaiting Verification",
             "notes": "Patched and compacted",
@@ -187,10 +184,10 @@ def test_full_roadwise_workflow_e2e(client):
     assert submit_ver.status_code == 200
     assert submit_ver.json()["inspection"]["status"] == "Awaiting Verification"
 
-    # 9. Verification outcomes: Unable to Confirm -> Needs Rework -> Resume -> Verified
+    # 9. Verification outcomes (ops_manager verifies): Unable to Confirm -> Needs Rework -> Resume -> Verified
     u_res = client.post(
         f"/api/v1/verification/{insp_id}/decide",
-        headers=auth_headers(ver_tok),
+        headers=auth_headers(ops_tok),
         json={"outcome": "Unable to Confirm", "reason": "Photo too dark at edge"},
     )
     assert u_res.status_code == 200
@@ -199,17 +196,17 @@ def test_full_roadwise_workflow_e2e(client):
 
     rework_res = client.post(
         f"/api/v1/verification/{insp_id}/decide",
-        headers=auth_headers(ver_tok),
+        headers=auth_headers(ops_tok),
         json={"outcome": "Needs Rework", "reason": "Edge sealing incomplete"},
     )
     assert rework_res.status_code == 200
     assert rework_res.json()["inspection"]["status"] == "Needs Rework"
 
-    # Crew resumes and resubmits
+    # Inspector resumes and resubmits
     assert (
         client.patch(
             f"/api/v1/repairs/{task_id}/progress",
-            headers=auth_headers(crew_tok),
+            headers=auth_headers(insp_tok),
             json={"status": "In Progress"},
         ).status_code
         == 200
@@ -217,7 +214,7 @@ def test_full_roadwise_workflow_e2e(client):
     assert (
         client.patch(
             f"/api/v1/repairs/{task_id}/progress",
-            headers=auth_headers(crew_tok),
+            headers=auth_headers(insp_tok),
             json={"status": "Awaiting Verification", "after_image_urls": [after_upload["image_url"]]},
         ).status_code
         == 200
@@ -225,13 +222,13 @@ def test_full_roadwise_workflow_e2e(client):
 
     ver_res = client.post(
         f"/api/v1/verification/{insp_id}/decide",
-        headers=auth_headers(ver_tok),
+        headers=auth_headers(ops_tok),
         json={"outcome": "Verified", "reason": "Smooth compacted repair confirmed"},
     )
     assert ver_res.status_code == 200
     assert ver_res.json()["inspection"]["status"] == "Verified"
 
-    decisions = client.get(f"/api/v1/verification/{insp_id}/decisions", headers=auth_headers(ver_tok)).json()
+    decisions = client.get(f"/api/v1/verification/{insp_id}/decisions", headers=auth_headers(ops_tok)).json()
     assert len(decisions) == 3  # Immutable log of all 3 decisions
 
     # 10. Recurrence monitoring: new inspection within 50m on same road triggers pending RecurrenceFlag

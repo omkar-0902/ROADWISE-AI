@@ -72,10 +72,15 @@ def invite_member(
     current_user: User = Depends(require_permission(Permission.TEAM_MANAGE_MEMBERS)),
     db: Session = Depends(get_db),
 ):
-    if payload.role in (Role.OWNER, Role.ADMIN) and current_user.role != Role.OWNER.value:
+    if payload.role == Role.OWNER:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The 'owner' role cannot be assigned through an invitation.",
+        )
+    if payload.role == Role.ADMIN and current_user.role != Role.OWNER.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the organisation owner can invite owners or admins.",
+            detail="Only the organisation owner can invite admins.",
         )
 
     email = payload.email.strip().lower()
@@ -261,10 +266,10 @@ def _sync_crew_members(db: Session, crew: Crew, member_ids: list[str], org_id: s
                 detail="One or more crew members were not found in your organisation.",
             )
         for uid, u in valid_map.items():
-            if u.role != Role.MAINTENANCE_CREW.value:
+            if u.role != Role.FIELD_INSPECTOR.value:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"User {u.name} has role '{u.role}'; only maintenance_crew users can belong to a repair crew.",
+                    detail=f"User {u.name} has role '{u.role}'; only field_inspector users can be linked to a crew.",
                 )
 
     db.query(CrewMember).filter(CrewMember.org_id == org_id, CrewMember.crew_id == crew.id).delete()

@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_org_record_or_404, require_permission
+from app.api.routes.inspections import can_view_inspection
 from app.core.database import get_db
-from app.core.rbac import Permission
+from app.core.rbac import Permission, has_permission
 from app.models.domain import Inspection, RecurrenceFlag, Road, User
 from app.schemas.repairs import RecurrenceFlagOut, RecurrenceReviewRequest
 from app.services.audit import log_activity
@@ -27,6 +28,13 @@ def list_recurrence_flags(
     if status_filter:
         query = query.filter(RecurrenceFlag.status == status_filter)
     flags = query.order_by(RecurrenceFlag.created_at.desc()).all()
+    if not has_permission(current_user.role, Permission.INSPECTION_VIEW_ALL):
+        visible: list[RecurrenceFlagOut] = []
+        for f in flags:
+            new_insp = db.query(Inspection).filter(Inspection.org_id == current_user.org_id, Inspection.id == f.new_inspection_id).first()
+            if new_insp is not None and can_view_inspection(db, current_user, new_insp):
+                visible.append(enrich_recurrence_flag(db, f))
+        return visible
     return [enrich_recurrence_flag(db, f) for f in flags]
 
 
@@ -37,6 +45,13 @@ def get_recurrence_flag(
     db: Session = Depends(get_db),
 ):
     flag = get_org_record_or_404(db, RecurrenceFlag, flag_id, current_user.org_id, label="Recurrence flag")
+    if not has_permission(current_user.role, Permission.INSPECTION_VIEW_ALL):
+        new_insp = db.query(Inspection).filter(Inspection.org_id == current_user.org_id, Inspection.id == flag.new_inspection_id).first()
+        if new_insp is None or not can_view_inspection(db, current_user, new_insp):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have access to this recurrence flag.",
+            )
     return enrich_recurrence_flag(db, flag)
 
 

@@ -1507,7 +1507,7 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
+              "maximum": 200,
               "minimum": 1,
               "default": 20,
               "title": "Page Size"
@@ -2043,7 +2043,7 @@
           "repairs"
         ],
         "summary": "List Repairs Workspace",
-        "description": "Return enriched repair-board inspections (assignable Under Review/Reopened items for managers,\nplus assigned/in-progress/awaiting-verification/verified/rework items scoped by crew for crews).",
+        "description": "Return enriched repair-board inspections (assignable Under Review/Reopened items for managers,\nplus repairs linked to submitted inspections or assigned crews for field_inspector).",
         "operationId": "list_repairs_workspace_api_v1_repairs_workspace_get",
         "responses": {
           "200": {
@@ -4458,6 +4458,18 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Password"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           }
         },
         "type": "object",
@@ -5592,9 +5604,7 @@
           "owner",
           "admin",
           "operations_manager",
-          "field_inspector",
-          "maintenance_crew",
-          "verification_officer"
+          "field_inspector"
         ],
         "title": "Role"
       },

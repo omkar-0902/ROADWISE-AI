@@ -25,9 +25,9 @@ def test_list_sorting_whitelist_and_embedded_submitter_crew_recurrence(client):
     ops_tok = invite_and_accept(client, owner_tok, "ops@embed.test", "Omar Ops", "operations_manager")["access_token"]
     insp = invite_and_accept(client, owner_tok, "insp@embed.test", "Iris Insp", "field_inspector")
     insp_tok = insp["access_token"]
-    crew_acc = invite_and_accept(client, owner_tok, "crew@embed.test", "Carl Crew", "maintenance_crew")
-    crew_tok = crew_acc["access_token"]
-    ver_tok = invite_and_accept(client, owner_tok, "ver@embed.test", "Vera Ver", "verification_officer")["access_token"]
+    other_insp_tok = invite_and_accept(client, owner_tok, "insp2@embed.test", "Ivan Insp", "field_inspector")[
+        "access_token"
+    ]
 
     # Create crew & test PATCH /crews/{id} + invite_url on invitations
     invs = client.get("/api/v1/team/invitations", headers=auth_headers(owner_tok)).json()
@@ -41,11 +41,11 @@ def test_list_sorting_whitelist_and_embedded_submitter_crew_recurrence(client):
     patched_crew = client.patch(
         f"/api/v1/team/crews/{crew['id']}",
         headers=auth_headers(ops_tok),
-        json={"name": "Alpha Patch Crew", "member_ids": [crew_acc["user"]["id"]]},
+        json={"name": "Alpha Patch Crew", "member_ids": [insp["user"]["id"]]},
     )
     assert patched_crew.status_code == 200
     assert patched_crew.json()["name"] == "Alpha Patch Crew"
-    assert patched_crew.json()["member_ids"] == [crew_acc["user"]["id"]]
+    assert patched_crew.json()["member_ids"] == [insp["user"]["id"]]
 
     road = client.post(
         "/api/v1/roads",
@@ -81,16 +81,16 @@ def test_list_sorting_whitelist_and_embedded_submitter_crew_recurrence(client):
         headers=auth_headers(ops_tok),
         json={"crew_id": crew["id"], "due_date": "2026-12-10"},
     )
-    task_id = client.get("/api/v1/repairs", headers=auth_headers(crew_tok)).json()[0]["id"]
-    client.patch(f"/api/v1/repairs/{task_id}/progress", headers=auth_headers(crew_tok), json={"status": "In Progress"})
+    task_id = client.get("/api/v1/repairs", headers=auth_headers(insp_tok)).json()[0]["id"]
+    client.patch(f"/api/v1/repairs/{task_id}/progress", headers=auth_headers(insp_tok), json={"status": "In Progress"})
     client.patch(
         f"/api/v1/repairs/{task_id}/progress",
-        headers=auth_headers(crew_tok),
+        headers=auth_headers(insp_tok),
         json={"status": "Awaiting Verification", "after_image_urls": ["/images/road/rw-06-repair-after-1280.jpg"]},
     )
     client.post(
         f"/api/v1/verification/{i1_id}/decide",
-        headers=auth_headers(ver_tok),
+        headers=auth_headers(ops_tok),
         json={"outcome": "Verified", "reason": "Repair verified"},
     )
 
@@ -180,9 +180,9 @@ def test_list_sorting_whitelist_and_embedded_submitter_crew_recurrence(client):
     ws_codes = {item["inspection"]["code"] for item in ws_ops}
     assert ws_codes == {"INS-0001", "INS-0003"}
 
-    ws_crew = client.get("/api/v1/repairs/workspace", headers=auth_headers(crew_tok)).json()
-    assert [item["inspection"]["code"] for item in ws_crew] == ["INS-0001"]
-    assert client.get("/api/v1/repairs/workspace", headers=auth_headers(insp_tok)).status_code == 403
+    ws_insp = client.get("/api/v1/repairs/workspace", headers=auth_headers(insp_tok)).json()
+    assert [item["inspection"]["code"] for item in ws_insp] == ["INS-0001"]
+    assert client.get("/api/v1/repairs/workspace", headers=auth_headers(other_insp_tok)).json() == []
 
     # Inspection-scoped activity endpoint
     act = client.get(f"/api/v1/inspections/{i1_id}/activity", headers=auth_headers(insp_tok))

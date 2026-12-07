@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core.config import get_settings
-from app.core.rbac import Role
+from app.core.rbac import ALL_ROLES, Role
 from app.services.ai_detector import normalize_bbox, reset_detector, run_pothole_detection
 from app.services.priority import compute_priority_score, get_priority_band
 from app.services.recurrence import haversine_meters
@@ -131,17 +131,28 @@ def test_state_machine_enforces_rules():
     res_no_photo = validate_transition(
         "In Progress",
         "Awaiting Verification",
-        TransitionContext(role=Role.MAINTENANCE_CREW.value, after_photo_count=0),
+        TransitionContext(role=Role.FIELD_INSPECTOR.value, after_photo_count=0),
     )
     assert not res_no_photo.allowed
 
-    # Verification officer only
+    # Verification restricted to management roles (field_inspector blocked, operations_manager allowed)
     res_wrong_role = validate_transition(
         "Awaiting Verification",
         "Verified",
-        TransitionContext(role=Role.OWNER.value, reason="Looks good"),
+        TransitionContext(role=Role.FIELD_INSPECTOR.value, reason="Looks good"),
     )
     assert not res_wrong_role.allowed
+    assert validate_transition(
+        "Awaiting Verification",
+        "Verified",
+        TransitionContext(role=Role.OPERATIONS_MANAGER.value, reason="Looks good"),
+    ).allowed
+    assert tuple(r.value for r in ALL_ROLES) == (
+        "owner",
+        "admin",
+        "operations_manager",
+        "field_inspector",
+    )
 
     # "Closed" is not a permitted transition
     res_closed = validate_transition(

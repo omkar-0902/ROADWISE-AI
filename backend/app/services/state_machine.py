@@ -32,21 +32,20 @@ class TransitionRule:
     label: str = ""
 
 
-_REVIEWER_ROLES = frozenset({Role.OWNER.value, Role.ADMIN.value, Role.OPERATIONS_MANAGER.value})
-_CREW_ROLES = frozenset({Role.MAINTENANCE_CREW.value})
-_VERIFIER_ROLES = frozenset({Role.VERIFICATION_OFFICER.value})
+_MANAGEMENT_ROLES = frozenset({Role.OWNER.value, Role.ADMIN.value, Role.OPERATIONS_MANAGER.value})
+_INSPECTOR_ROLES = frozenset({Role.FIELD_INSPECTOR.value})
 
 
 STATUS_TRANSITIONS: tuple[TransitionRule, ...] = (
-    TransitionRule("New", "Under Review", _REVIEWER_ROLES, False, "Start review"),
-    TransitionRule("Under Review", "Assigned", _REVIEWER_ROLES, False, "Assign repair"),
-    TransitionRule("Assigned", "In Progress", _CREW_ROLES, False, "Start repair work"),
-    TransitionRule("In Progress", "Awaiting Verification", _CREW_ROLES, False, "Submit for verification"),
-    TransitionRule("Awaiting Verification", "Verified", _VERIFIER_ROLES, True, "Mark Verified"),
-    TransitionRule("Awaiting Verification", "Needs Rework", _VERIFIER_ROLES, True, "Mark Needs Rework"),
-    TransitionRule("Needs Rework", "In Progress", _CREW_ROLES, False, "Resume repair work"),
-    TransitionRule("Verified", "Reopened", _REVIEWER_ROLES, True, "Reopen job"),
-    TransitionRule("Reopened", "Assigned", _REVIEWER_ROLES, False, "Reassign repair"),
+    TransitionRule("New", "Under Review", _MANAGEMENT_ROLES, False, "Start review"),
+    TransitionRule("Under Review", "Assigned", _MANAGEMENT_ROLES, False, "Assign repair"),
+    TransitionRule("Assigned", "In Progress", _INSPECTOR_ROLES, False, "Start repair work"),
+    TransitionRule("In Progress", "Awaiting Verification", _INSPECTOR_ROLES, False, "Submit for verification"),
+    TransitionRule("Awaiting Verification", "Verified", _MANAGEMENT_ROLES, True, "Mark Verified"),
+    TransitionRule("Awaiting Verification", "Needs Rework", _MANAGEMENT_ROLES, True, "Mark Needs Rework"),
+    TransitionRule("Needs Rework", "In Progress", _INSPECTOR_ROLES, False, "Resume repair work"),
+    TransitionRule("Verified", "Reopened", _MANAGEMENT_ROLES, True, "Reopen job"),
+    TransitionRule("Reopened", "Assigned", _MANAGEMENT_ROLES, False, "Reassign repair"),
 )
 
 

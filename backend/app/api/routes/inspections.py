@@ -105,38 +105,26 @@ def can_view_inspection(db: Session, user: User, inspection: Inspection) -> bool
             )
             .first()
         )
-        return assigned is not None
-    if user.role == Role.MAINTENANCE_CREW.value:
+        if assigned is not None:
+            return True
         crew_ids = [
             cm.crew_id
             for cm in db.query(CrewMember)
             .filter(CrewMember.org_id == user.org_id, CrewMember.user_id == user.id)
             .all()
         ]
-        if not crew_ids:
-            return False
-        task = (
-            db.query(RepairTask)
-            .filter(
-                RepairTask.org_id == user.org_id,
-                RepairTask.inspection_id == inspection.id,
-                RepairTask.crew_id.in_(crew_ids),
+        if crew_ids:
+            task = (
+                db.query(RepairTask)
+                .filter(
+                    RepairTask.org_id == user.org_id,
+                    RepairTask.inspection_id == inspection.id,
+                    RepairTask.crew_id.in_(crew_ids),
+                )
+                .first()
             )
-            .first()
-        )
-        return task is not None
-    if user.role == Role.VERIFICATION_OFFICER.value:
-        if inspection.status in ("Awaiting Verification", "Verified", "Needs Rework"):
-            return True
-        decision = (
-            db.query(VerificationDecision)
-            .filter(
-                VerificationDecision.org_id == user.org_id,
-                VerificationDecision.inspection_id == inspection.id,
-            )
-            .first()
-        )
-        return decision is not None
+            if task is not None:
+                return True
     return False
 
 

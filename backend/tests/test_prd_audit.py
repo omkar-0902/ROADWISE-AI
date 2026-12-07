@@ -89,14 +89,11 @@ def test_signed_urls_in_evidence_and_recurrence_and_static_paths_untouched(clien
     owner_tok = reg["access_token"]
     ops_tok = invite_and_accept(client, owner_tok, "ops@media.test", "Ops", "operations_manager")["access_token"]
     insp_tok = invite_and_accept(client, owner_tok, "insp@media.test", "Insp", "field_inspector")["access_token"]
-    crew_acc = invite_and_accept(client, owner_tok, "crew@media.test", "Crew", "maintenance_crew")
-    crew_tok = crew_acc["access_token"]
-    ver_tok = invite_and_accept(client, owner_tok, "ver@media.test", "Ver", "verification_officer")["access_token"]
 
     crew = client.post(
         "/api/v1/team/crews",
         headers=auth_headers(ops_tok),
-        json={"name": "Media Crew", "member_ids": [crew_acc["user"]["id"]]},
+        json={"name": "Media Crew", "member_ids": []},
     ).json()
     road = client.post(
         "/api/v1/roads",
@@ -111,7 +108,7 @@ def test_signed_urls_in_evidence_and_recurrence_and_static_paths_untouched(clien
     ).json()
     after_up = client.post(
         "/api/v1/inspections/upload-image",
-        headers=auth_headers(crew_tok),
+        headers=auth_headers(insp_tok),
         files={"file": ("after.png", make_png_bytes(400, 300), "image/png")},
     ).json()
 
@@ -143,11 +140,11 @@ def test_signed_urls_in_evidence_and_recurrence_and_static_paths_untouched(clien
         headers=auth_headers(ops_tok),
         json={"crew_id": crew["id"], "due_date": "2026-12-20"},
     )
-    task_id = client.get("/api/v1/repairs", headers=auth_headers(crew_tok)).json()[0]["id"]
-    client.patch(f"/api/v1/repairs/{task_id}/progress", headers=auth_headers(crew_tok), json={"status": "In Progress"})
+    task_id = client.get("/api/v1/repairs", headers=auth_headers(insp_tok)).json()[0]["id"]
+    client.patch(f"/api/v1/repairs/{task_id}/progress", headers=auth_headers(insp_tok), json={"status": "In Progress"})
     prog = client.patch(
         f"/api/v1/repairs/{task_id}/progress",
-        headers=auth_headers(crew_tok),
+        headers=auth_headers(insp_tok),
         json={"status": "Awaiting Verification", "after_image_urls": [after_up["image_url"]]},
     ).json()
 
@@ -162,7 +159,7 @@ def test_signed_urls_in_evidence_and_recurrence_and_static_paths_untouched(clien
 
     client.post(
         f"/api/v1/verification/{insp1_id}/decide",
-        headers=auth_headers(ver_tok),
+        headers=auth_headers(ops_tok),
         json={"outcome": "Verified", "reason": "Verified repair"},
     )
 
@@ -310,10 +307,15 @@ def test_demo_orgs_isolation_recurrence_enrichment_and_low_priv_rbac(test_env):
         return res.json()["access_token"]
 
     abc_owner = login("owner@abcinfra.in")
+    abc_admin = login("admin@abcinfra.in")
     abc_insp = login("inspector@abcinfra.in")
-    abc_crew = login("crew@abcinfra.in")
-    abc_ver = login("verifier@abcinfra.in")
     metro_owner = login("owner@metrocivil.in")
+
+    # Seeded ABC org contains exactly the 4 platform roles
+    abc_team = client.get("/api/v1/team/users", headers=auth_headers(abc_owner)).json()
+    assert {u["role"] for u in abc_team} == {"owner", "admin", "operations_manager", "field_inspector"}
+    assert len(abc_team) == 4
+    assert client.get("/api/v1/team/crews", headers=auth_headers(abc_owner)).json()[0]["name"] == "Alpha Patch Crew"
 
     # MetroCivil sees only its 1 road and 0 ABC inspections/recurrence/analytics
     metro_roads = client.get("/api/v1/roads", headers=auth_headers(metro_owner)).json()
@@ -342,36 +344,38 @@ def test_demo_orgs_isolation_recurrence_enrichment_and_low_priv_rbac(test_env):
     assert summary["pending_recurrence_flags"] == 1
     assert summary["possible_recurrence_cases"] == 1
 
-    # Low-privilege roles hitting admin-only endpoints get 403
-    for low_tok in (abc_insp, abc_crew, abc_ver):
-        assert client.patch("/api/v1/org", headers=auth_headers(low_tok), json={"name": "Hack"}).status_code == 403
-        assert client.get("/api/v1/team/users", headers=auth_headers(low_tok)).status_code == 403
-        assert (
-            client.post(
-                "/api/v1/team/invitations",
-                headers=auth_headers(low_tok),
-                json={"email": "x@y.com", "name": "X", "role": "field_inspector"},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.post(
-                "/api/v1/roads",
-                headers=auth_headers(low_tok),
-                json={"code": "X-1", "name": "X", "responsibility_type": "client_owned"},
-            ).status_code
-            == 403
-        )
-        assert client.get("/api/v1/analytics/summary", headers=auth_headers(low_tok)).status_code == 403
-        assert client.get("/api/v1/analytics/export.csv", headers=auth_headers(low_tok)).status_code == 403
-        assert (
-            client.post(
-                f"/api/v1/recurrence/flags/{flag['id']}/review",
-                headers=auth_headers(low_tok),
-                json={"decision": "confirmed", "reason": "Unauthorized"},
-            ).status_code
-            == 403
-        )
+    # Admin cannot change org settings
+    assert client.patch("/api/v1/org", headers=auth_headers(abc_admin), json={"name": "Nope"}).status_code == 403
+
+    # Field inspector hitting admin/ops-only endpoints gets 403
+    assert client.patch("/api/v1/org", headers=auth_headers(abc_insp), json={"name": "Hack"}).status_code == 403
+    assert client.get("/api/v1/team/users", headers=auth_headers(abc_insp)).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/team/invitations",
+            headers=auth_headers(abc_insp),
+            json={"email": "x@y.com", "name": "X", "role": "field_inspector"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/roads",
+            headers=auth_headers(abc_insp),
+            json={"code": "X-1", "name": "X", "responsibility_type": "client_owned"},
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/v1/analytics/summary", headers=auth_headers(abc_insp)).status_code == 403
+    assert client.get("/api/v1/analytics/export.csv", headers=auth_headers(abc_insp)).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/recurrence/flags/{flag['id']}/review",
+            headers=auth_headers(abc_insp),
+            json={"decision": "confirmed", "reason": "Unauthorized"},
+        ).status_code
+        == 403
+    )
 
 
 def test_alembic_upgrade_head_creates_all_tables(tmp_path: Path, monkeypatch):
@@ -391,6 +395,51 @@ def test_alembic_upgrade_head_creates_all_tables(tmp_path: Path, monkeypatch):
     }
     conn.close()
     assert {"organisations", "users", "roads", "inspections", "detections", "repair_tasks", "verification_decisions", "recurrence_flags", "alembic_version"}.issubset(tables)
+    get_settings.cache_clear()
+
+
+def test_alembic_migration_converts_legacy_roles_and_keeps_history(tmp_path: Path, monkeypatch):
+    legacy_db = tmp_path / "legacy_six_roles.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{legacy_db.as_posix()}")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    cfg = Config(str(BACKEND_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    command.upgrade(cfg, "89ad12f3c586")
+
+    conn = sqlite3.connect(str(legacy_db))
+    ts = "2026-12-06T00:00:00+00:00"
+    conn.execute("INSERT INTO organisations (id, name, region, created_at, is_sample) VALUES (?, ?, ?, ?, ?)", ("o1", "Legacy Org", "South", ts, 0))
+    conn.execute("INSERT INTO users (id, org_id, name, email, password_hash, role, status, last_active_at, avatar_initials, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("u-own", "o1", "Own", "own@leg.test", "h", "owner", "active", ts, "OW", ts, 0))
+    conn.execute("INSERT INTO users (id, org_id, name, email, password_hash, role, status, last_active_at, avatar_initials, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("u-crew", "o1", "Crew", "crew@leg.test", "h", "maintenance_crew", "active", ts, "CR", ts, 0))
+    conn.execute("INSERT INTO users (id, org_id, name, email, password_hash, role, status, last_active_at, avatar_initials, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("u-ver", "o1", "Ver", "ver@leg.test", "h", "verification_officer", "active", ts, "VE", ts, 0))
+    conn.execute("INSERT INTO roads (id, org_id, code, name, responsibility_type, road_importance, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ("r1", "o1", "RD-1", "Main Rd", "contract", "High", ts, 0))
+    conn.execute("INSERT INTO crews (id, org_id, name, created_at, is_sample) VALUES (?, ?, ?, ?, ?)", ("c1", "o1", "Alpha Crew", ts, 0))
+    conn.execute("INSERT INTO crew_members (id, org_id, crew_id, user_id, created_at) VALUES (?, ?, ?, ?, ?)", ("cm1", "o1", "c1", "u-crew", ts))
+    conn.execute("INSERT INTO inspections (id, org_id, code, image_url, image_width, image_height, latitude, longitude, location_source, road_id, inspection_date, notes, submitted_by, submitted_at, status, sensitive_places, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("i1", "o1", "INS-0001", "/images/a.jpg", 640, 480, 12.9, 77.6, "gps", "r1", "2026-12-01", "Pothole", "u-own", ts, "Verified", "[]", 0))
+    conn.execute("INSERT INTO repair_tasks (id, org_id, inspection_id, crew_id, assigned_by, assignment_date, due_date, status, notes, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("rt1", "o1", "i1", "c1", "u-own", ts, "2026-12-10", "Verified", "Fixed", ts, 0))
+    conn.execute("INSERT INTO repair_evidences (id, org_id, repair_task_id, before_image_url, after_image_urls, notes, uploaded_by, uploaded_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ("re1", "o1", "rt1", "/images/a.jpg", '["/images/b.jpg"]', "Done", "u-crew", ts, 0))
+    conn.execute("INSERT INTO verification_decisions (id, org_id, repair_task_id, inspection_id, outcome, reason, reviewer_id, reviewer_name, decided_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ("vd1", "o1", "rt1", "i1", "Verified", "Smooth", "u-ver", "Ver", ts, 0))
+    conn.execute("INSERT INTO invitations (id, org_id, email, name, role, token, created_by, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ("inv1", "o1", "new@leg.test", "New", "maintenance_crew", "tok123456", "u-own", ts, 0))
+    conn.execute("INSERT INTO notifications (id, org_id, recipient_role, title, body, entity_url, read, created_at, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ("n1", "o1", "verification_officer", "Ready", "Body", "/app/ver", 0, ts, 0))
+    conn.commit()
+    conn.close()
+
+    command.upgrade(cfg, "head")
+
+    conn = sqlite3.connect(str(legacy_db))
+    roles = dict(conn.execute("SELECT id, role FROM users").fetchall())
+    assert roles == {"u-own": "owner", "u-crew": "field_inspector", "u-ver": "operations_manager"}
+    inv_role = conn.execute("SELECT role FROM invitations WHERE id='inv1'").fetchone()[0]
+    assert inv_role == "field_inspector"
+    notif_role = conn.execute("SELECT recipient_role FROM notifications WHERE id='n1'").fetchone()[0]
+    assert notif_role == "operations_manager"
+    # History kept intact
+    assert conn.execute("SELECT COUNT(*) FROM repair_tasks").fetchone()[0] == 1
+    assert conn.execute("SELECT uploaded_by FROM repair_evidences WHERE id='re1'").fetchone()[0] == "u-crew"
+    assert conn.execute("SELECT reviewer_id FROM verification_decisions WHERE id='vd1'").fetchone()[0] == "u-ver"
+    conn.close()
     get_settings.cache_clear()
 
 

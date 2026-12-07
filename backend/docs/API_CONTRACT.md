@@ -27,12 +27,10 @@ Authorization: Bearer <access_token>
 
 | Role | Scope |
 |---|---|
-| `owner` | Full organisation control, including inviting/managing `admin` and `owner` accounts. |
-| `admin` | Full organisation, team (non-admin), road, inspection, repair, recurrence, and analytics management. |
-| `operations_manager` | Crews, roads, inspections, AI review, priority inputs, repair assignment/reopening, recurrence review, analytics, CSV export. |
-| `field_inspector` | View roads, create/upload inspections, run/propose AI detections & manual detections on own inspections, propose severity. |
-| `maintenance_crew` | View assigned repair tasks, update repair progress (`In Progress` -> `Awaiting Verification`), upload after-repair evidence. |
-| `verification_officer` | View verification queue & repairs, record immutable human verification decisions (`Verified`, `Needs Rework`, `Unable to Confirm`). |
+| `owner` | Everything `admin` can do, plus organisation settings (`PATCH /api/v1/org`) and inviting/managing `admin` accounts. |
+| `admin` | Organisation-wide read/operations, team and invitations (`admin` cannot invite/modify `owner`/`admin`), roads and contracts. |
+| `operations_manager` | Reviews inspections, manages non-login crews/roads, assigns repairs to crews, records verification decisions (`Verified`, `Needs Rework`, `Unable to Confirm`), reviews recurrence flags, views analytics. Cannot verify a repair they submitted or updated. |
+| `field_inspector` | View roads, create/upload inspections, see own/assigned inspections and linked/assigned repairs, update repair progress (`In Progress` -> `Awaiting Verification`), upload after-repair evidence. No access to other inspectors' records or admin functions. |
 
 ---
 
@@ -119,7 +117,7 @@ Authorization: Bearer <access_token>
 
 ### `POST /api/v1/auth/login`
 - **Allowed roles:** Public (active users only)
-- **Request:** `{"email": "owner@abcinfra.in", "password": "Password123!"}`
+- **Request:** `{"email": "owner@abcinfra.in", "password": "Password123!", "role": "owner"}` (`"role"` is optional; if supplied and different from the user's actual role, returns `403` and issues no token)
 - **Response (`200`):** Same `TokenResponse` as above.
 
 ### `POST /api/v1/auth/accept-invite`
@@ -145,7 +143,7 @@ Authorization: Bearer <access_token>
 ```
 
 ### `PATCH /api/v1/org`
-- **Allowed roles:** `owner`, `admin`
+- **Allowed roles:** `owner` only (`admin`, `operations_manager`, `field_inspector` receive `403`)
 - **Request:** `{"name": "ABC Roadworks Ltd.", "region": "Karnataka Zone"}`
 - **Response (`200`):** Updated `OrganisationOut`.
 
@@ -162,8 +160,8 @@ Authorization: Bearer <access_token>
 - **Response (`200`):** `InvitationOut[]` scoped to `org_id`.
 
 ### `POST /api/v1/team/invitations`
-- **Allowed roles:** `owner`, `admin` (only `owner` can invite `owner` or `admin`)
-- **Request:** `{"email": "inspector@abcinfra.in", "name": "Rohan Kulkarni", "role": "field_inspector"}`
+- **Allowed roles:** `owner`, `admin` (only `owner` can invite `admin`; `owner` role cannot be assigned through an invitation)
+- **Request:** `{"email": "inspector@abcinfra.in", "name": "Rohan Kulkarni", "role": "field_inspector"}` (allowed roles: `admin`, `operations_manager`, `field_inspector`)
 - **Response (`201`):**
 ```json
 {
@@ -192,7 +190,7 @@ Authorization: Bearer <access_token>
 - **Response (`200`):** Updated `UserOut`.
 
 ### `GET /api/v1/team/crews`
-- **Allowed roles:** `owner`, `admin`, `operations_manager`, `maintenance_crew`
+- **Allowed roles:** All 4 roles (`owner`, `admin`, `operations_manager`, `field_inspector`)
 - **Response (`200`):**
 ```json
 [
@@ -200,7 +198,7 @@ Authorization: Bearer <access_token>
     "id": "crew-uuid",
     "org_id": "org-uuid",
     "name": "Alpha Patch Crew",
-    "member_ids": ["usr-crew-uuid"],
+    "member_ids": [],
     "created_at": "2026-12-06T18:05:00Z",
     "is_sample": false
   }
@@ -209,7 +207,7 @@ Authorization: Bearer <access_token>
 
 ### `POST /api/v1/team/crews` / `PUT /api/v1/team/crews/{crew_id}` / `PATCH /api/v1/team/crews/{crew_id}`
 - **Allowed roles:** `owner`, `admin`, `operations_manager`
-- **Request:** `{"name": "Alpha Patch Crew", "member_ids": ["usr-crew-uuid"]}` (members must be `maintenance_crew` in the same `org_id`)
+- **Request:** `{"name": "Alpha Patch Crew", "member_ids": []}` (crews are non-login records; `member_ids` is optional and may reference `field_inspector` users in the same `org_id`)
 - **Response (`201` / `200`):** `CrewOut`.
 
 ---
@@ -217,11 +215,11 @@ Authorization: Bearer <access_token>
 ## 6. Roads & Maintenance Responsibility
 
 ### `GET /api/v1/roads`
-- **Allowed roles:** All 6 roles
+- **Allowed roles:** All 4 roles
 - **Response (`200`):** `RoadOut[]` scoped to `org_id`.
 
 ### `GET /api/v1/roads/{road_id}`
-- **Allowed roles:** All 6 roles
+- **Allowed roles:** All 4 roles
 - **Response (`200`):**
 ```json
 {
@@ -264,7 +262,7 @@ Authorization: Bearer <access_token>
 ## 7. Inspections, Uploads, Map & AI Detections
 
 ### `POST /api/v1/inspections/upload-image`
-- **Allowed roles:** `owner`, `admin`, `operations_manager`, `field_inspector`, `maintenance_crew`
+- **Allowed roles:** `owner`, `admin`, `operations_manager`, `field_inspector`
 - **Request:** `multipart/form-data` key `file` (`.jpg`, `.jpeg`, `.png`, `.webp`)
 - **Response (`201`):**
 ```json
@@ -279,7 +277,7 @@ Authorization: Bearer <access_token>
 ```
 
 ### `GET /api/v1/inspections/assignments`
-- **Allowed roles:** All 6 roles with inspection view (`field_inspector` scoped to own assignments)
+- **Allowed roles:** All 4 roles (`field_inspector` scoped to own assignments)
 - **Response (`200`):** `InspectionAssignmentOut[]`.
 
 ### `POST /api/v1/inspections/assignments`
@@ -288,7 +286,7 @@ Authorization: Bearer <access_token>
 - **Response (`201`):** `InspectionAssignmentOut`.
 
 ### `GET /api/v1/inspections`
-- **Allowed roles:** All 6 roles (role-scoped within `org_id`)
+- **Allowed roles:** All 4 roles (role-scoped within `org_id`)
 - **Query Params:** `status`, `priority` (`Critical`/`High`/`Medium`/`Low`), `severity` (`low`/`medium`/`high` or `Low`/`Moderate`/`High`), `road_id`, `responsibility` (`client_owned`/`contract`/`external`), `overdue_only` (`bool`), `search` (`string`), `sort_by` (`code` | `inspection_date` | `priority_score` | `status` | `severity` | `submitted_at`, default `submitted_at`), `sort_dir` (`asc` | `desc`, default `desc`), `page` (`>=1`), `page_size` (`1..200`, default `20`)
 - **Response (`200`):**
 ```json
@@ -301,11 +299,11 @@ Authorization: Bearer <access_token>
 ```
 
 ### `GET /api/v1/inspections/{inspection_id}/activity`
-- **Allowed roles:** All 6 roles (same visibility check as `GET /api/v1/inspections/{inspection_id}`)
+- **Allowed roles:** All 4 roles (same visibility check as `GET /api/v1/inspections/{inspection_id}`)
 - **Response (`200`):** `ActivityEventOut[]` for that inspection within `org_id`.
 
 ### `GET /api/v1/inspections/map`
-- **Allowed roles:** All 6 roles (role-scoped within `org_id`)
+- **Allowed roles:** All 4 roles (role-scoped within `org_id`)
 - **Query Params:** `status`, `priority`, `severity`, `road_id`, `responsibility`, `overdue_only`, `search`
 - **Response (`200`):**
 ```json
@@ -331,7 +329,7 @@ Authorization: Bearer <access_token>
 ```
 
 ### `GET /api/v1/inspections/{inspection_id}`
-- **Allowed roles:** All 6 roles (role-scoped within `org_id`)
+- **Allowed roles:** All 4 roles (role-scoped within `org_id`)
 - **Response (`200`):** Full `InspectionDetailOut` containing `inspection`, `road`, `submitter` (`{id, name, role}`), `is_repair_eligible`, `priority`, `latest_run` (including `annotated_image_url` and `no_detection_message` when `completed_empty`), `detections`, `repair_task`, `crew` (`{id, name}` or `null`), `evidence`, `verification_decisions`, `recurrence_flags` (enriched with prior repair history), `is_overdue`, and `ai_disclaimer`.
 
 ### `POST /api/v1/inspections`
@@ -389,10 +387,10 @@ Authorization: Bearer <access_token>
 ## 8. Repairs, Verification & Recurrence
 
 ### `GET /api/v1/repairs` / `GET /api/v1/repairs/workspace` / `GET /api/v1/repairs/{repair_task_id}` / `GET /api/v1/repairs/{repair_task_id}/evidence`
-- **Allowed roles:** `owner`, `admin`, `operations_manager`, `verification_officer` (all in org); `maintenance_crew` (assigned crews only)
+- **Allowed roles:** `owner`, `admin`, `operations_manager` (all in org); `field_inspector` (repairs linked to their submitted inspections or assigned to their crews)
 - **Response (`200`):**
   - `GET /api/v1/repairs`: `RepairTaskOut[]`
-  - `GET /api/v1/repairs/workspace`: `InspectionDetailOut[]` (assignable `Under Review`/`Reopened` items + active/completed repairs for managers; crew-assigned items for `maintenance_crew`)
+  - `GET /api/v1/repairs/workspace`: `InspectionDetailOut[]` (assignable `Under Review`/`Reopened` items + active/completed repairs for managers; linked/assigned items for `field_inspector`)
   - `GET /api/v1/repairs/{repair_task_id}`: `RepairTaskOut`
   - `GET /api/v1/repairs/{repair_task_id}/evidence`: `RepairEvidenceOut`
 
@@ -408,7 +406,7 @@ Authorization: Bearer <access_token>
 - **Response (`200`):** Updated `RepairTaskOut`.
 
 ### `PATCH /api/v1/repairs/{repair_task_id}/progress`
-- **Allowed roles:** `maintenance_crew` (member of the assigned crew only)
+- **Allowed roles:** `field_inspector` (only on repairs linked to their submitted inspections or assigned to their crew)
 - **Request:** `{"status": "Awaiting Verification", "notes": "Compacted patch", "after_image_urls": ["/uploads/org-uuid/after.jpg"]}`
 - **Preconditions:** At least 1 after-repair photo is required before `Awaiting Verification`.
 - **Response (`200`):** Updated `InspectionDetailOut`.
@@ -419,20 +417,20 @@ Authorization: Bearer <access_token>
 - **Response (`200`):** `InspectionDetailOut`.
 
 ### `GET /api/v1/verification/queue`
-- **Allowed roles:** `verification_officer`, `owner`, `admin`, `operations_manager`
+- **Allowed roles:** `operations_manager`, `admin`, `owner`
 - **Response (`200`):** `InspectionDetailOut[]` in `Awaiting Verification`, `Verified`, or `Needs Rework`.
 
 ### `GET /api/v1/verification/{inspection_id}/decisions`
-- **Allowed roles:** `verification_officer`, `owner`, `admin`, `operations_manager`
+- **Allowed roles:** `operations_manager`, `admin`, `owner`
 - **Response (`200`):** Immutable `VerificationDecisionOut[]` history.
 
 ### `POST /api/v1/verification/{inspection_id}/decide`
-- **Allowed roles:** `verification_officer` only
+- **Allowed roles:** `operations_manager`, `admin`, `owner` (returns `403` if the caller submitted the inspection or updated/uploaded evidence on the repair)
 - **Request:** `{"outcome": "Verified", "reason": "Smooth compacted repair verified on site"}` (`outcome`: `"Verified"` | `"Needs Rework"` | `"Unable to Confirm"`)
 - **Response (`200`):** Updated `InspectionDetailOut` (`Unable to Confirm` keeps status in `Awaiting Verification` with flag).
 
 ### `GET /api/v1/recurrence/flags` / `GET /api/v1/recurrence/flags/{flag_id}`
-- **Allowed roles:** All 6 roles
+- **Allowed roles:** `owner`, `admin`, `operations_manager` (all in org); `field_inspector` (scoped to accessible inspections)
 - **Query Params (`GET /flags`):** `status` (`pending` | `confirmed` | `rejected`)
 - **Response (`200`):** Enriched `RecurrenceFlagOut[]` / `RecurrenceFlagOut` linking `prior_inspection_code`, `prior_inspection_date`, `prior_repair_status`, `prior_repair_due_date`, `prior_after_image_urls`, `road_code`, and `road_name`.
 

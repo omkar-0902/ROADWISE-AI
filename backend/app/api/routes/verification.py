@@ -8,8 +8,10 @@ from app.api.routes.inspections import build_inspection_detail
 from app.core.database import get_db
 from app.core.rbac import Permission, Role
 from app.models.domain import (
+    ActivityEvent,
     CrewMember,
     Inspection,
+    RepairEvidence,
     RepairTask,
     User,
     VerificationDecision,
@@ -83,6 +85,38 @@ def record_verification_decision(
             detail=f"Verification decisions can only be recorded when status is 'Awaiting Verification' (currently '{inspection.status}').",
         )
 
+    if inspection.submitted_by == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot record a verification decision on a repair for an inspection you submitted.",
+        )
+
+    prior_evidence = (
+        db.query(RepairEvidence)
+        .filter(
+            RepairEvidence.org_id == current_user.org_id,
+            RepairEvidence.repair_task_id == task.id,
+            RepairEvidence.uploaded_by == current_user.id,
+        )
+        .first()
+    )
+    updated_by_actor = (
+        db.query(ActivityEvent)
+        .filter(
+            ActivityEvent.org_id == current_user.org_id,
+            ActivityEvent.entity_type == "repair",
+            ActivityEvent.entity_id == task.id,
+            ActivityEvent.action == "repair.progress_updated",
+            ActivityEvent.actor_id == current_user.id,
+        )
+        .first()
+    )
+    if prior_evidence is not None or updated_by_actor is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot record a verification decision on a repair you updated.",
+        )
+
     reason = payload.reason.strip()
     if len(reason) < 3:
         raise HTTPException(
@@ -150,16 +184,19 @@ def record_verification_decision(
         )
 
     if payload.outcome in ("Needs Rework", "Unable to Confirm"):
+        notified_users = {inspection.submitted_by}
         crew_members = (
             db.query(CrewMember)
             .filter(CrewMember.org_id == current_user.org_id, CrewMember.crew_id == task.crew_id)
             .all()
         )
         for cm in crew_members:
+            notified_users.add(cm.user_id)
+        for uid in notified_users:
             create_notification(
                 db=db,
                 org_id=current_user.org_id,
-                recipient_user_id=cm.user_id,
+                recipient_user_id=uid,
                 title=f"Verification follow-up: {payload.outcome}",
                 body=f"{inspection.code}: {reason}",
                 entity_url=f"/app/repairs/{inspection.id}",

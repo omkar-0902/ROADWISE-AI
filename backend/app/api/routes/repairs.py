@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_org_record_or_404, require_permission
@@ -53,6 +54,36 @@ def _user_crew_ids(db: Session, user: User) -> list[str]:
     ]
 
 
+def _inspector_repair_conditions(db: Session, user: User) -> list:
+    crew_ids = _user_crew_ids(db, user)
+    submitted_ids = [
+        row[0]
+        for row in db.query(Inspection.id)
+        .filter(Inspection.org_id == user.org_id, Inspection.submitted_by == user.id)
+        .all()
+    ]
+    conditions = []
+    if crew_ids:
+        conditions.append(RepairTask.crew_id.in_(crew_ids))
+    if submitted_ids:
+        conditions.append(RepairTask.inspection_id.in_(submitted_ids))
+    return conditions
+
+
+def _can_inspector_access_task(
+    db: Session, user: User, task: RepairTask, inspection: Inspection | None = None
+) -> bool:
+    if task.crew_id in _user_crew_ids(db, user):
+        return True
+    if inspection is None:
+        inspection = (
+            db.query(Inspection)
+            .filter(Inspection.org_id == user.org_id, Inspection.id == task.inspection_id)
+            .first()
+        )
+    return inspection is not None and inspection.submitted_by == user.id
+
+
 @router.get("/repairs", response_model=list[RepairTaskOut])
 def list_repairs(
     current_user: User = Depends(require_permission(Permission.REPAIR_VIEW_ALL, Permission.REPAIR_VIEW_ASSIGNED)),
@@ -60,10 +91,10 @@ def list_repairs(
 ):
     query = db.query(RepairTask).filter(RepairTask.org_id == current_user.org_id)
     if not has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
-        crew_ids = _user_crew_ids(db, current_user)
-        if not crew_ids:
+        conditions = _inspector_repair_conditions(db, current_user)
+        if not conditions:
             return []
-        query = query.filter(RepairTask.crew_id.in_(crew_ids))
+        query = query.filter(or_(*conditions))
     tasks = query.order_by(RepairTask.assignment_date.desc()).all()
     return [_serialize_repair(t) for t in tasks]
 
@@ -75,7 +106,7 @@ def list_repairs_workspace(
 ):
     """
     Return enriched repair-board inspections (assignable Under Review/Reopened items for managers,
-    plus assigned/in-progress/awaiting-verification/verified/rework items scoped by crew for crews).
+    plus repairs linked to submitted inspections or assigned crews for field_inspector).
     """
     if has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
         inspections = (
@@ -99,12 +130,12 @@ def list_repairs_workspace(
         )
         return [build_inspection_detail(db, insp) for insp in inspections]
 
-    crew_ids = _user_crew_ids(db, current_user)
-    if not crew_ids:
+    conditions = _inspector_repair_conditions(db, current_user)
+    if not conditions:
         return []
     tasks = (
         db.query(RepairTask)
-        .filter(RepairTask.org_id == current_user.org_id, RepairTask.crew_id.in_(crew_ids))
+        .filter(RepairTask.org_id == current_user.org_id, or_(*conditions))
         .order_by(RepairTask.assignment_date.desc())
         .all()
     )
@@ -128,10 +159,10 @@ def get_repair(
 ):
     task = get_org_record_or_404(db, RepairTask, repair_task_id, current_user.org_id, label="Repair task")
     if not has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
-        if task.crew_id not in _user_crew_ids(db, current_user):
+        if not _can_inspector_access_task(db, current_user, task):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You can only view repair tasks assigned to your crew.",
+                detail="You can only view repair tasks linked to your inspections or assigned to your crew.",
             )
     return _serialize_repair(task)
 
@@ -144,7 +175,7 @@ def get_repair_evidence(
 ):
     task = get_org_record_or_404(db, RepairTask, repair_task_id, current_user.org_id, label="Repair task")
     if not has_permission(current_user.role, Permission.REPAIR_VIEW_ALL):
-        if task.crew_id not in _user_crew_ids(db, current_user):
+        if not _can_inspector_access_task(db, current_user, task):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     ev = (
         db.query(RepairEvidence)
@@ -295,13 +326,12 @@ def update_repair_progress(
     db: Session = Depends(get_db),
 ):
     task = get_org_record_or_404(db, RepairTask, repair_task_id, current_user.org_id, label="Repair task")
-    if task.crew_id not in _user_crew_ids(db, current_user):
+    inspection = get_org_record_or_404(db, Inspection, task.inspection_id, current_user.org_id, label="Inspection")
+    if not _can_inspector_access_task(db, current_user, task, inspection):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only members of the assigned maintenance crew can update this repair.",
+            detail="You can only update progress on repairs linked to your inspections or assigned to your crew.",
         )
-
-    inspection = get_org_record_or_404(db, Inspection, task.inspection_id, current_user.org_id, label="Inspection")
 
     evidence = (
         db.query(RepairEvidence)
@@ -366,7 +396,7 @@ def update_repair_progress(
         create_notification(
             db=db,
             org_id=current_user.org_id,
-            recipient_role=Role.VERIFICATION_OFFICER.value,
+            recipient_role=Role.OPERATIONS_MANAGER.value,
             title="Repair awaiting verification",
             body=f"{inspection.code} has after-repair evidence and is ready for verification.",
             entity_url=f"/app/verification/{inspection.id}",
