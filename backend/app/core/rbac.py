@@ -69,7 +69,6 @@ _OPERATIONS_PERMS: FrozenSet[Permission] = frozenset(
         Permission.TEAM_MANAGE_CREWS,
         Permission.ROADS_VIEW,
         Permission.ROADS_MANAGE,
-        Permission.INSPECTION_CREATE,
         Permission.INSPECTION_ASSIGN,
         Permission.INSPECTION_VIEW_ALL,
         Permission.INSPECTION_VIEW_SCOPED,
@@ -127,6 +126,7 @@ ROLE_PERMISSIONS: dict[Role, FrozenSet[Permission]] = {
     Role.MAINTENANCE_CREW: frozenset(
         {
             Permission.ROADS_VIEW,
+            Permission.INSPECTION_CREATE,
             Permission.INSPECTION_VIEW_SCOPED,
             Permission.PRIORITY_VIEW,
             Permission.REPAIR_VIEW_ASSIGNED,

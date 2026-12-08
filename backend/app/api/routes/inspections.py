@@ -8,7 +8,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_org_record_or_404, require_permission
+from app.api.deps import get_current_user, get_org_record_or_404, require_permission
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import Permission, Role, has_permission
@@ -107,6 +107,8 @@ def can_view_inspection(db: Session, user: User, inspection: Inspection) -> bool
         )
         return assigned is not None
     if user.role == Role.MAINTENANCE_CREW.value:
+        if inspection.submitted_by == user.id:
+            return True
         crew_ids = [
             cm.crew_id
             for cm in db.query(CrewMember)
@@ -380,10 +382,19 @@ def _next_inspection_code(db: Session, org_id: str) -> str:
         candidate_num += 1
 
 
+def _require_inspection_creator(current_user: User = Depends(get_current_user)) -> User:
+    if not has_permission(current_user.role, Permission.INSPECTION_CREATE):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Field Inspectors and Maintenance Crew members can create inspections.",
+        )
+    return current_user
+
+
 @router.post("/upload-image", response_model=UploadImageResponse, status_code=status.HTTP_201_CREATED)
 async def upload_inspection_image(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_permission(Permission.INSPECTION_CREATE, Permission.REPAIR_UPDATE_PROGRESS)),
+    current_user: User = Depends(_require_inspection_creator),
 ):
     settings = get_settings()
     filename_orig = (file.filename or "").lower()
@@ -638,7 +649,7 @@ def get_inspection(
 @router.post("", response_model=InspectionDetailOut, status_code=status.HTTP_201_CREATED)
 def create_inspection(
     payload: InspectionCreate,
-    current_user: User = Depends(require_permission(Permission.INSPECTION_CREATE)),
+    current_user: User = Depends(_require_inspection_creator),
     db: Session = Depends(get_db),
 ):
     road = get_org_record_or_404(db, Road, payload.road_id, current_user.org_id, label="Road")

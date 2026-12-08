@@ -114,7 +114,6 @@ const OPERATIONS_PERMS: Permission[] = [
   'team.manage_crews',
   'roads.view',
   'roads.manage',
-  'inspection.create',
   'inspection.assign',
   'inspection.view_all',
   'inspection.view_scoped',
@@ -159,6 +158,7 @@ export const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   ]),
   maintenance_crew: new Set<Permission>([
     'roads.view',
+    'inspection.create',
     'inspection.view_scoped',
     'priority.view',
     'repair.view_assigned',
@@ -185,6 +185,7 @@ export function hasPermission(role: Role, permission: Permission): boolean {
 export type NavItemId =
   | 'overview'
   | 'inspections'
+  | 'new_inspection'
   | 'detection'
   | 'map'
   | 'repairs'
@@ -205,6 +206,7 @@ export interface RoleNavEntry {
 const NAV_PATHS: Record<NavItemId, string> = {
   overview: '/app/overview',
   inspections: '/app/inspections',
+  new_inspection: '/app/inspections/new',
   detection: '/app/detection',
   map: '/app/map',
   repairs: '/app/repairs',
@@ -260,6 +262,7 @@ export const ROLE_NAV_MAP: Record<Role, readonly RoleNavEntry[]> = {
   field_inspector: [
     { id: 'overview', section: 'WORKSPACE', label: 'My Work', mobilePrimary: true },
     { id: 'inspections', section: 'WORKSPACE', label: 'My Inspections', mobilePrimary: true },
+    { id: 'new_inspection', section: 'WORKSPACE', label: 'New Inspection' },
     { id: 'detection', section: 'WORKSPACE', label: 'AI Detection', mobilePrimary: true },
     { id: 'map', section: 'WORKSPACE', label: 'Road Map', mobilePrimary: true },
     { id: 'recurrence', section: 'INSIGHTS', label: 'Recurrence' },
@@ -270,6 +273,7 @@ export const ROLE_NAV_MAP: Record<Role, readonly RoleNavEntry[]> = {
     { id: 'overview', section: 'MAINTENANCE', label: 'My Work', mobilePrimary: true },
     { id: 'repairs', section: 'MAINTENANCE', label: 'My Jobs', mobilePrimary: true },
     { id: 'inspections', section: 'FIELD RECORDS', label: 'Inspections', mobilePrimary: true },
+    { id: 'new_inspection', section: 'FIELD RECORDS', label: 'New Inspection' },
     { id: 'map', section: 'FIELD RECORDS', label: 'Road Map', mobilePrimary: true },
     { id: 'recurrence', section: 'FIELD RECORDS', label: 'Recurrence' },
     { id: 'roads', section: 'REFERENCE', label: 'Roads & Contracts' },
@@ -299,13 +303,15 @@ export interface NavItemConfig {
 
 export function getNavForRole(role: Role): NavItemConfig[] {
   const entries = ROLE_NAV_MAP[role] ?? [];
-  return entries.map((entry) => ({
-    id: entry.id,
-    group: entry.section,
-    path: NAV_PATHS[entry.id],
-    label: entry.label,
-    mobilePrimary: Boolean(entry.mobilePrimary),
-  }));
+  return entries
+    .filter((entry) => entry.id !== 'new_inspection' || hasPermission(role, 'inspection.create'))
+    .map((entry) => ({
+      id: entry.id,
+      group: entry.section,
+      path: NAV_PATHS[entry.id],
+      label: entry.label,
+      mobilePrimary: Boolean(entry.mobilePrimary),
+    }));
 }
 
 export function getRoleHomePath(role: Role): string {
@@ -314,11 +320,11 @@ export function getRoleHomePath(role: Role): string {
 }
 
 export function canAccessRoute(role: Role, pathname: string): boolean {
-  const allowed = new Set<NavItemId>((ROLE_NAV_MAP[role] ?? []).map((item) => item.id));
+  const allowed = new Set<NavItemId>(getNavForRole(role).map((item) => item.id));
   if (pathname === '/app' || pathname === '/app/') return true;
   if (pathname.startsWith('/app/overview')) return allowed.has('overview');
   if (pathname.startsWith('/app/inspections/new')) {
-    return allowed.has('inspections') && hasPermission(role, 'inspection.create');
+    return allowed.has('new_inspection') && hasPermission(role, 'inspection.create');
   }
   if (pathname.startsWith('/app/inspections')) return allowed.has('inspections');
   if (pathname.startsWith('/app/detection')) return allowed.has('detection');

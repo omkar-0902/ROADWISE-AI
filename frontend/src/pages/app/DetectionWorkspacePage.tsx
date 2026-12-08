@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { isManagementRole } from '../../auth/rbac';
+import { hasPermission, isManagementRole } from '../../auth/rbac';
 import { EmptyState } from '../../components/app/EmptyState';
 import { ImageViewer } from '../../components/app/ImageViewer';
 import { PageHeader } from '../../components/app/PageHeader';
@@ -209,19 +209,26 @@ export const DetectionWorkspacePage: React.FC = () => {
   }
 
   if (!data) {
+    const canCreateInspection = hasPermission(session.user.role, 'inspection.create');
     return (
       <EmptyState
         variant="detection"
         title="No inspections available for detection"
-        description="Create a new road inspection to run AI-assisted pothole detection."
+        description={
+          canCreateInspection
+            ? 'Create a new road inspection to run AI-assisted pothole detection.'
+            : 'No road inspections are currently queued for detection.'
+        }
         action={
-          <button
-            type="button"
-            onClick={() => navigate('/app/inspections/new')}
-            className="px-[14px] py-[8px] rounded bg-primary text-on-primary text-[14px]"
-          >
-            New inspection
-          </button>
+          canCreateInspection ? (
+            <button
+              type="button"
+              onClick={() => navigate('/app/inspections/new')}
+              className="px-[14px] py-[8px] rounded bg-primary text-on-primary text-[14px]"
+            >
+              New inspection
+            </button>
+          ) : undefined
         }
       />
     );

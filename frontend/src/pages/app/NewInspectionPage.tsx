@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Compass, MapPin, Upload } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
+import { hasPermission } from '../../auth/rbac';
 import { PageHeader } from '../../components/app/PageHeader';
 import { ResponsibilityDisclaimer } from '../../components/app/RoadResponsibilityBadge';
 import { useToast } from '../../components/app/Toast';
@@ -29,7 +30,7 @@ async function validateImageMagicBytes(file: File): Promise<boolean> {
 }
 
 export const NewInspectionPage: React.FC = () => {
-  const { requestContext } = useAuth();
+  const { session, requestContext } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { pushToast } = useToast();
@@ -149,13 +150,16 @@ export const NewInspectionPage: React.FC = () => {
         runAiDetection: true,
       });
 
-      pushToast(`Inspection ${created.inspection.code} saved. Starting AI detection…`, 'success');
+      pushToast(`Inspection ${created.inspection.code} saved.`, 'success');
 
-      // Navigate immediately to AI Detection Workspace with simulation param if chosen
-      navigate(
-        `/app/detection/${created.inspection.id}?autorun=1&sim=${simulateOutcome}`,
-        { state: { imageFile } }
-      );
+      if (session && hasPermission(session.user.role, 'detection.run')) {
+        navigate(
+          `/app/detection/${created.inspection.id}?autorun=1&sim=${simulateOutcome}`,
+          { state: { imageFile } }
+        );
+      } else {
+        navigate(`/app/inspections/${created.inspection.id}`);
+      }
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Submission failed.', 'error');
       setSubmitting(false);

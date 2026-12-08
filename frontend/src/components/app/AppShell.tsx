@@ -15,6 +15,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  PlusCircle,
   Route as RouteIcon,
   ScanSearch,
   Search,
@@ -35,6 +36,7 @@ const RAIL_STORAGE_KEY = 'roadwise_ai_rail_collapsed_v1';
 const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   overview: LayoutDashboard,
   inspections: ClipboardList,
+  new_inspection: PlusCircle,
   detection: ScanSearch,
   map: MapIcon,
   repairs: Wrench,
@@ -92,7 +94,9 @@ export const AppShell: React.FC = () => {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const roleMeta = ROLE_META[session.user.role];
-  const currentNav = navItems.find((item) => location.pathname.startsWith(item.path));
+  const currentNav = navItems
+    .filter((item) => location.pathname.startsWith(item.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
   const pageTitle = currentNav?.label ?? 'Workspace';
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -190,6 +194,7 @@ export const AppShell: React.FC = () => {
                     <NavLink
                       key={item.id}
                       to={item.path}
+                      end={item.id === 'inspections'}
                       title={collapsed ? item.label : undefined}
                       className={({ isActive }) =>
                         `relative flex items-center gap-[10px] px-[16px] py-[9px] text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
