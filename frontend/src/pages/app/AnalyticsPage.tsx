@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -9,10 +9,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Download, Table as TableIcon } from 'lucide-react';
+import { AlertTriangle, Download, Table as TableIcon } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader } from '../../components/app/PageHeader';
 import { SkeletonBlock } from '../../components/app/Skeleton';
+import { useToast } from '../../components/app/Toast';
 import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { AnalyticsSummary, RecurrenceFlag } from '../../types/domain';
@@ -33,32 +34,43 @@ function downloadCsv(filename: string, header: string[], rows: Array<Array<strin
 
 export const AnalyticsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
+  const { pushToast } = useToast();
   const [items, setItems] = useState<InspectionEnriched[]>([]);
   const [recurrenceFlags, setRecurrenceFlags] = useState<RecurrenceFlag[]>([]);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [daysFilter, setDaysFilter] = useState<'ALL' | '30' | '7'>('ALL');
   const [showTables, setShowTables] = useState(false);
 
-  useEffect(() => {
+  const loadAnalytics = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
-    Promise.all([
-      dataRepository.listInspections(requestContext, { pageSize: 500 }),
-      dataRepository.listRecurrenceFlags(requestContext),
-      dataRepository.getAnalyticsSummary(requestContext),
-    ])
-      .then(([res, flags, analyticsSummary]) => {
-        setItems(res.items);
-        setRecurrenceFlags(flags);
-        setSummary(analyticsSummary);
-      })
-      .finally(() => setLoading(false));
+    setError(null);
+    try {
+      const [analyticsSummary, flags, res] = await Promise.all([
+        dataRepository.getAnalyticsSummary(requestContext),
+        dataRepository.listRecurrenceFlags(requestContext),
+        dataRepository.listInspections(requestContext, { pageSize: 200 }),
+      ]);
+      setSummary(analyticsSummary);
+      setRecurrenceFlags(flags);
+      setItems(res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load analytics data.');
+    } finally {
+      setLoading(false);
+    }
   }, [requestContext]);
+
+  useEffect(() => {
+    loadAnalytics();
+  }, [loadAnalytics]);
 
   if (!session) return null;
 
   const useServerSummary = daysFilter === 'ALL' && summary !== null;
+  const totalCount = useServerSummary ? summary.totalInspections : items.length;
 
   const cutoffMs =
     daysFilter === 'ALL'
@@ -189,30 +201,34 @@ export const AnalyticsPage: React.FC = () => {
   ];
 
   const handleExportInspections = async () => {
-    if (daysFilter === 'ALL' && requestContext) {
-      const csv = await dataRepository.exportInspectionsCsv(requestContext);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      return;
+    try {
+      if (daysFilter === 'ALL' && requestContext) {
+        const csv = await dataRepository.exportInspectionsCsv(requestContext);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      downloadCsv(
+        `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`,
+        ['ID', 'Road', 'Status', 'Severity', 'Priority Score', 'Priority Band', 'Overdue'],
+        filtered.map((i) => [
+          i.inspection.code,
+          i.road.code,
+          i.inspection.status,
+          i.inspection.severity ?? '',
+          i.priority?.score ?? '',
+          i.priority?.band ?? '',
+          i.isOverdue ? 'Yes' : 'No',
+        ])
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to export inspections CSV.', 'error');
     }
-    downloadCsv(
-      `roadwise-inspections-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['ID', 'Road', 'Status', 'Severity', 'Priority Score', 'Priority Band', 'Overdue'],
-      filtered.map((i) => [
-        i.inspection.code,
-        i.road.code,
-        i.inspection.status,
-        i.inspection.severity ?? '',
-        i.priority?.score ?? '',
-        i.priority?.band ?? '',
-        i.isOverdue ? 'Yes' : 'No',
-      ])
-    );
   };
 
   const handleExportRepairs = () => {
@@ -245,7 +261,7 @@ export const AnalyticsPage: React.FC = () => {
               onChange={(e) => setDaysFilter(e.target.value as 'ALL' | '30' | '7')}
               className="px-[10px] py-[7px] border border-outline rounded text-[13px] bg-surface"
             >
-              <option value="ALL">All time (n={items.length})</option>
+              <option value="ALL">All time (n={totalCount})</option>
               <option value="30">Last 30 days</option>
               <option value="7">Last 7 days</option>
             </select>
@@ -288,12 +304,31 @@ export const AnalyticsPage: React.FC = () => {
         </div>
       )}
 
+      {error && (
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={loadAnalytics}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-[16px]">
           <SkeletonBlock className="h-[280px]" />
           <SkeletonBlock className="h-[280px]" />
         </div>
-      ) : (
+      ) : error ? null : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-[16px]">
           {/* 1. Status Distribution */}
           <div className="border border-outline bg-surface p-[16px] space-y-[10px]">
