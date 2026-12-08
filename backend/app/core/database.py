@@ -1,7 +1,7 @@
 from importlib.util import find_spec
 from typing import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -65,4 +65,11 @@ def init_db(target_engine: Engine | None = None) -> None:
     # Import models so metadata is populated before create_all
     import app.models.domain  # noqa: F401
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    Base.metadata.create_all(bind=eng)
+    inspector = inspect(eng)
+    if "crews" in inspector.get_table_names():
+        cols = {col["name"] for col in inspector.get_columns("crews")}
+        if "lead_id" not in cols:
+            with eng.begin() as conn:
+                conn.execute(text("ALTER TABLE crews ADD COLUMN lead_id VARCHAR(36)"))

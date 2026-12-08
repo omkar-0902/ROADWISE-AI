@@ -1,6 +1,7 @@
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_org_record_or_404, require_permission
@@ -27,6 +28,7 @@ def _serialize_crew(crew: Crew) -> CrewOut:
         id=crew.id,
         org_id=crew.org_id,
         name=crew.name,
+        lead_id=crew.lead_id,
         member_ids=[m.user_id for m in crew.members],
         created_at=crew.created_at,
         is_sample=crew.is_sample,
@@ -195,13 +197,63 @@ def list_crews(
     return [_serialize_crew(c) for c in crews]
 
 
+def _validate_crew_inputs(
+    db: Session,
+    org_id: str,
+    name: str,
+    lead_id: str | None,
+    exclude_crew_id: str | None = None,
+) -> tuple[str, str | None]:
+    clean_name = name.strip()
+    if len(clean_name) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Crew name must be at least 2 characters.",
+        )
+
+    dup_query = db.query(Crew).filter(
+        Crew.org_id == org_id,
+        func.lower(Crew.name) == clean_name.lower(),
+    )
+    if exclude_crew_id:
+        dup_query = dup_query.filter(Crew.id != exclude_crew_id)
+    if dup_query.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A crew with this name already exists.",
+        )
+
+    clean_lead_id = (lead_id or "").strip() or None
+    if clean_lead_id is not None:
+        lead_user = (
+            db.query(User)
+            .filter(User.org_id == org_id, User.id == clean_lead_id, User.status == "active")
+            .first()
+        )
+        if lead_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected crew lead was not found or is inactive in your organisation.",
+            )
+
+    return clean_name, clean_lead_id
+
+
 @router.post("/crews", response_model=CrewOut, status_code=status.HTTP_201_CREATED)
 def create_crew(
     payload: CrewUpsertRequest,
     current_user: User = Depends(require_permission(Permission.TEAM_MANAGE_CREWS, Permission.TEAM_MANAGE_MEMBERS)),
     db: Session = Depends(get_db),
 ):
-    crew = Crew(org_id=current_user.org_id, name=payload.name.strip(), is_sample=False)
+    clean_name, clean_lead_id = _validate_crew_inputs(
+        db, current_user.org_id, payload.name, payload.lead_id
+    )
+    crew = Crew(
+        org_id=current_user.org_id,
+        name=clean_name,
+        lead_id=clean_lead_id,
+        is_sample=False,
+    )
     db.add(crew)
     db.flush()
 
@@ -229,7 +281,11 @@ def update_crew(
     db: Session = Depends(get_db),
 ):
     crew = get_org_record_or_404(db, Crew, crew_id, current_user.org_id, label="Crew")
-    crew.name = payload.name.strip()
+    clean_name, clean_lead_id = _validate_crew_inputs(
+        db, current_user.org_id, payload.name, payload.lead_id, exclude_crew_id=crew.id
+    )
+    crew.name = clean_name
+    crew.lead_id = clean_lead_id
     _sync_crew_members(db, crew, payload.member_ids, current_user.org_id)
 
     log_activity(

@@ -1240,7 +1240,7 @@ export class MockRepository implements DataRepository {
 
   async upsertCrew(
     ctx: RequestContext,
-    input: { id?: string; name: string; memberIds: string[] }
+    input: { id?: string; name: string; leadId?: string; memberIds: string[] }
   ): Promise<Crew> {
     this.requirePermission(ctx, 'team.manage_crews');
     if (input.id) {
@@ -1249,6 +1249,7 @@ export class MockRepository implements DataRepository {
       );
       if (!existing) throw new RepositoryError('NOT_FOUND', 404, 'Crew not found.');
       existing.name = input.name.trim();
+      existing.leadId = input.leadId || undefined;
       existing.memberIds = input.memberIds;
       this.save();
       return { ...existing };
@@ -1257,6 +1258,7 @@ export class MockRepository implements DataRepository {
       id: uid('crew'),
       organisationId: ctx.organisationId,
       name: input.name.trim(),
+      leadId: input.leadId || undefined,
       memberIds: input.memberIds,
       createdAt: new Date().toISOString(),
       isSample: false,

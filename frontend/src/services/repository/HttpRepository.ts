@@ -117,7 +117,16 @@ export class HttpRepository implements DataRepository {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      const msg = String(errBody.detail ?? `Request failed with HTTP ${res.status}`);
+      const rawDetail = (errBody as { detail?: unknown }).detail;
+      const msg = Array.isArray(rawDetail)
+        ? rawDetail
+            .map((item) =>
+              typeof item === 'object' && item !== null && 'msg' in item
+                ? String((item as { msg: unknown }).msg)
+                : String(item)
+            )
+            .join('; ')
+        : String(rawDetail ?? `Request failed with HTTP ${res.status}`);
       if (res.status === 403) throw new RepositoryError('FORBIDDEN', 403, msg);
       if (res.status === 404) throw new RepositoryError('NOT_FOUND', 404, msg);
       if (res.status === 409) throw new RepositoryError('CONFLICT', 409, msg);
@@ -714,10 +723,11 @@ export class HttpRepository implements DataRepository {
 
   async upsertCrew(
     _ctx: RequestContext,
-    input: { id?: string; name: string; memberIds: string[] }
+    input: { id?: string; name: string; leadId?: string; memberIds: string[] }
   ): Promise<Crew> {
     const body = JSON.stringify({
       name: input.name,
+      lead_id: input.leadId || null,
       member_ids: input.memberIds,
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

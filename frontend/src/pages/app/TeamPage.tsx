@@ -77,24 +77,36 @@ const InviteMemberForm: React.FC<InviteMemberFormProps> = ({ assignableRoles, on
 interface CrewFormProps {
   initialCrew?: Crew;
   crewCandidates: User[];
-  onSave: (values: { id?: string; name: string; memberIds: string[] }) => Promise<void>;
+  leadCandidates: User[];
+  onSave: (values: { id?: string; name: string; leadId?: string; memberIds: string[] }) => Promise<void>;
 }
 
-const CrewForm: React.FC<CrewFormProps> = ({ initialCrew, crewCandidates, onSave }) => {
+const CrewForm: React.FC<CrewFormProps> = ({
+  initialCrew,
+  crewCandidates,
+  leadCandidates,
+  onSave,
+}) => {
   const [name, setName] = useState(initialCrew?.name ?? '');
+  const [leadId, setLeadId] = useState(initialCrew?.leadId ?? '');
   const [memberIds, setMemberIds] = useState<string[]>(initialCrew?.memberIds ?? []);
+  const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    setFormError(null);
     setSaving(true);
     try {
       await onSave({
         id: initialCrew?.id,
-        name,
+        name: name.trim(),
+        leadId: leadId || undefined,
         memberIds,
       });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to save crew.');
     } finally {
       setSaving(false);
     }
@@ -102,6 +114,14 @@ const CrewForm: React.FC<CrewFormProps> = ({ initialCrew, crewCandidates, onSave
 
   return (
     <form onSubmit={handleSubmit} className="space-y-[14px]">
+      {formError && (
+        <div
+          role="alert"
+          className="px-[12px] py-[10px] border border-[#B42318]/40 bg-[#FEF3F2] text-[#B42318] text-[13px]"
+        >
+          {formError}
+        </div>
+      )}
       <div>
         <label htmlFor="crew-name" className="block text-[13px] font-medium mb-[4px]">
           Crew Name
@@ -109,29 +129,54 @@ const CrewForm: React.FC<CrewFormProps> = ({ initialCrew, crewCandidates, onSave
         <input
           id="crew-name"
           required
+          minLength={2}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Crew Gamma — West Corridor"
           className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
         />
       </div>
+      <div>
+        <label htmlFor="crew-lead" className="block text-[13px] font-medium mb-[4px]">
+          Crew Lead (Optional)
+        </label>
+        <select
+          id="crew-lead"
+          value={leadId}
+          onChange={(e) => setLeadId(e.target.value)}
+          className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
+        >
+          <option value="">No lead assigned</option>
+          {leadCandidates.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name} ({ROLE_META[u.role]?.label ?? u.role})
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="space-y-[6px]">
         <span className="block text-[13px] font-medium">Maintenance Crew Members</span>
-        {crewCandidates.map((u) => (
-          <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={memberIds.includes(u.id)}
-              onChange={() =>
-                setMemberIds((prev) =>
-                  prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
-                )
-              }
-              className="accent-primary"
-            />
-            <span>{u.name}</span>
-          </label>
-        ))}
+        {crewCandidates.length === 0 ? (
+          <p className="text-[12px] text-on-surface-secondary">
+            No active users with the Maintenance Crew role yet. You can still create the crew now and assign members later.
+          </p>
+        ) : (
+          crewCandidates.map((u) => (
+            <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={memberIds.includes(u.id)}
+                onChange={() =>
+                  setMemberIds((prev) =>
+                    prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
+                  )
+                }
+                className="accent-primary"
+              />
+              <span>{u.name}</span>
+            </label>
+          ))
+        )}
       </div>
       <button
         type="submit"
@@ -185,10 +230,14 @@ export const TeamPage: React.FC = () => {
 
   const handleInvite = async (values: { email: string; role: Role }) => {
     if (!requestContext || !values.email.trim()) return;
-    await dataRepository.inviteMember(requestContext, values);
-    pushToast('Invitation link generated.', 'success');
-    setInviteOpen(false);
-    load();
+    try {
+      await dataRepository.inviteMember(requestContext, values);
+      pushToast('Invitation link generated.', 'success');
+      setInviteOpen(false);
+      await load();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to send invitation.', 'error');
+    }
   };
 
   const handleCopyInvite = (inv: Invitation) => {
@@ -220,15 +269,27 @@ export const TeamPage: React.FC = () => {
     }
   };
 
-  const handleSaveCrew = async (values: { id?: string; name: string; memberIds: string[] }) => {
+  const handleSaveCrew = async (values: {
+    id?: string;
+    name: string;
+    leadId?: string;
+    memberIds: string[];
+  }) => {
     if (!requestContext || !values.name.trim()) return;
-    await dataRepository.upsertCrew(requestContext, values);
-    pushToast('Crew saved.', 'success');
-    setCrewDrawerOpen(false);
-    load();
+    try {
+      await dataRepository.upsertCrew(requestContext, values);
+      pushToast(values.id ? 'Crew updated.' : 'Crew added.', 'success');
+      setCrewDrawerOpen(false);
+      await load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save crew.';
+      pushToast(msg, 'error');
+      throw err;
+    }
   };
 
   const crewCandidates = users.filter((u) => u.role === 'maintenance_crew' && u.status === 'active');
+  const leadCandidates = users.filter((u) => u.status === 'active');
   const canManageAdmins = session ? hasPermission(session.user.role, 'team.manage_admins') : false;
   const assignableRoles = ALL_ROLES.filter(
     (r) => canManageAdmins || (r !== 'owner' && r !== 'admin')
@@ -356,36 +417,44 @@ export const TeamPage: React.FC = () => {
           Maintenance Crews ({crews.length})
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
-          {crews.map((crew) => (
-            <div key={crew.id} className="border border-outline bg-surface p-[14px] space-y-[10px]">
-              <div className="flex items-center justify-between gap-[8px]">
-                <div className="font-medium text-[15px] text-on-surface">{crew.name}</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingCrew(crew);
-                    setCrewDrawerOpen(true);
-                  }}
-                  className="text-[12px] text-primary hover:underline"
-                >
-                  Edit
-                </button>
+          {crews.map((crew) => {
+            const lead = crew.leadId ? users.find((u) => u.id === crew.leadId) : undefined;
+            return (
+              <div key={crew.id} className="border border-outline bg-surface p-[14px] space-y-[10px]">
+                <div className="flex items-center justify-between gap-[8px]">
+                  <div className="font-medium text-[15px] text-on-surface">{crew.name}</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCrew(crew);
+                      setCrewDrawerOpen(true);
+                    }}
+                    className="text-[12px] text-primary hover:underline"
+                  >
+                    Edit
+                  </button>
+                </div>
+                {lead && (
+                  <div className="text-[12px] text-on-surface-secondary">
+                    Lead: <span className="font-medium text-on-surface">{lead.name}</span>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-[6px]">
+                  {crew.memberIds.map((id) => {
+                    const m = users.find((u) => u.id === id);
+                    return (
+                      <span
+                        key={id}
+                        className="px-[8px] py-[2px] rounded-tag border border-outline bg-surface-soft text-[12px]"
+                      >
+                        {m?.name ?? id}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-[6px]">
-                {crew.memberIds.map((id) => {
-                  const m = users.find((u) => u.id === id);
-                  return (
-                    <span
-                      key={id}
-                      className="px-[8px] py-[2px] rounded-tag border border-outline bg-surface-soft text-[12px]"
-                    >
-                      {m?.name ?? id}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -448,6 +517,7 @@ export const TeamPage: React.FC = () => {
             key={editingCrew?.id ?? 'new'}
             initialCrew={editingCrew}
             crewCandidates={crewCandidates}
+            leadCandidates={leadCandidates}
             onSave={handleSaveCrew}
           />
         )}

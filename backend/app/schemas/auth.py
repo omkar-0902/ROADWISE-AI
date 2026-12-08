@@ -93,6 +93,7 @@ class MemberStatusUpdate(BaseModel):
 
 class CrewUpsertRequest(BaseModel):
     name: str = Field(min_length=2, max_length=150)
+    lead_id: Optional[str] = None
     member_ids: list[str] = Field(default_factory=list)
 
 
@@ -100,6 +101,7 @@ class CrewOut(BaseModel):
     id: str
     org_id: str
     name: str
+    lead_id: Optional[str] = None
     member_ids: list[str]
     created_at: datetime
     is_sample: bool

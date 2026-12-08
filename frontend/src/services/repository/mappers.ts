@@ -119,6 +119,7 @@ export function mapCrew(raw: RawRecord): Crew {
     id: String(raw.id),
     organisationId: String(raw.org_id),
     name: String(raw.name),
+    leadId: raw.lead_id ? String(raw.lead_id) : undefined,
     memberIds: Array.isArray(raw.member_ids) ? raw.member_ids.map(String) : [],
     createdAt: String(raw.created_at),
     isSample: Boolean(raw.is_sample),

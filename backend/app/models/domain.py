@@ -62,6 +62,9 @@ class Crew(Base):
         String(36), ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    lead_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 

@@ -270,7 +270,7 @@ export interface DataRepository {
   ): Promise<User>;
   upsertCrew(
     ctx: RequestContext,
-    input: { id?: string; name: string; memberIds: string[] }
+    input: { id?: string; name: string; leadId?: string; memberIds: string[] }
   ): Promise<Crew>;
 
   // Analytics, Activity & Notifications

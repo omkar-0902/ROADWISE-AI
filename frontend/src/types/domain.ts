@@ -93,6 +93,7 @@ export interface Crew {
   id: string;
   organisationId: string;
   name: string;
+  leadId?: string;
   memberIds: string[];
   createdAt: string;
   isSample: boolean;
