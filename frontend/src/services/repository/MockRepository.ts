@@ -1003,13 +1003,17 @@ export class MockRepository implements DataRepository {
   async listVerificationQueue(ctx: RequestContext): Promise<InspectionEnriched[]> {
     this.requirePermission(ctx, 'verification.view_queue');
     const items = this.db.inspections
-      .filter(
-        (i) =>
-          i.organisationId === ctx.organisationId &&
-          i.status === 'Awaiting Verification'
-      )
+      .filter((i) => i.organisationId === ctx.organisationId)
       .map((i) => this.enrichInspection(i))
-      .sort((a, b) => a.inspection.submittedAt.localeCompare(b.inspection.submittedAt));
+      .filter(
+        (enriched) =>
+          ['Awaiting Verification', 'Verified', 'Needs Rework'].includes(
+            enriched.inspection.status
+          ) || (enriched.evidence?.afterImageUrls.length ?? 0) > 0
+      )
+      .sort((a, b) =>
+        b.inspection.submittedAt.localeCompare(a.inspection.submittedAt)
+      );
     return items;
   }
 

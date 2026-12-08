@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, HelpCircle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, HelpCircle, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission } from '../../auth/rbac';
 import { BeforeAfterSlider } from '../../components/app/BeforeAfterSlider';
@@ -16,6 +16,15 @@ import { dataRepository } from '../../services';
 import type { InspectionEnriched } from '../../services/repository/DataRepository';
 import type { VerificationOutcome } from '../../types/domain';
 
+type VerificationTab = 'Awaiting Verification' | 'Verified' | 'Needs Rework' | 'All';
+
+const VERIFICATION_TABS: readonly VerificationTab[] = [
+  'Awaiting Verification',
+  'Verified',
+  'Needs Rework',
+  'All',
+];
+
 export const VerificationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { session, requestContext } = useAuth();
@@ -23,9 +32,11 @@ export const VerificationPage: React.FC = () => {
   const { pushToast } = useToast();
 
   const [queue, setQueue] = useState<InspectionEnriched[]>([]);
-  const [selected, setSelected] = useState<InspectionEnriched | null>(null);
+  const [activeTab, setActiveTab] = useState<VerificationTab>('All');
+  const [selectedId, setSelectedId] = useState<string | null>(id ?? null);
   const [afterIdx, setAfterIdx] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [outcome, setOutcome] = useState<VerificationOutcome>('Verified');
   const [reason, setReason] = useState('');
@@ -34,17 +45,21 @@ export const VerificationPage: React.FC = () => {
   const load = useCallback(async () => {
     if (!requestContext) return;
     setLoading(true);
+    setError(null);
     try {
       const q = await dataRepository.listVerificationQueue(requestContext);
-      setQueue(q);
-      const targetId = id ?? q[0]?.inspection.id;
-      if (targetId) {
-        const item = await dataRepository.getInspection(requestContext, targetId);
-        setSelected(item);
-        setAfterIdx(0);
-      } else {
-        setSelected(null);
-      }
+      const withEvidence = q.filter(
+        (item) => (item.evidence?.afterImageUrls?.length ?? 0) > 0
+      );
+      setQueue(withEvidence);
+      setSelectedId((prev) => {
+        if (id && withEvidence.some((item) => item.inspection.id === id)) return id;
+        if (prev && withEvidence.some((item) => item.inspection.id === prev)) return prev;
+        return withEvidence[0]?.inspection.id ?? null;
+      });
+      setAfterIdx(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load verification evidence.');
     } finally {
       setLoading(false);
     }
@@ -54,9 +69,54 @@ export const VerificationPage: React.FC = () => {
     load();
   }, [load]);
 
+  const tabCounts = useMemo(
+    () => ({
+      'Awaiting Verification': queue.filter((i) => i.inspection.status === 'Awaiting Verification')
+        .length,
+      Verified: queue.filter((i) => i.inspection.status === 'Verified').length,
+      'Needs Rework': queue.filter((i) => i.inspection.status === 'Needs Rework').length,
+      All: queue.length,
+    }),
+    [queue]
+  );
+
+  const filteredQueue = useMemo(
+    () =>
+      activeTab === 'All'
+        ? queue
+        : queue.filter((item) => item.inspection.status === activeTab),
+    [queue, activeTab]
+  );
+
+  const selected = useMemo(
+    () =>
+      filteredQueue.find((item) => item.inspection.id === selectedId) ??
+      filteredQueue[0] ??
+      null,
+    [filteredQueue, selectedId]
+  );
+
   if (!session) return null;
 
   const canDecide = hasPermission(session.user.role, 'verification.decide');
+
+  const handleSelectItem = (inspectionId: string) => {
+    setSelectedId(inspectionId);
+    setAfterIdx(0);
+    if (id !== inspectionId) {
+      navigate(`/app/verification/${inspectionId}`, { replace: true });
+    }
+  };
+
+  const handleTabChange = (tab: VerificationTab) => {
+    setActiveTab(tab);
+    setAfterIdx(0);
+    const nextList =
+      tab === 'All' ? queue : queue.filter((item) => item.inspection.status === tab);
+    if (nextList.length > 0 && !nextList.some((item) => item.inspection.id === selectedId)) {
+      setSelectedId(nextList[0].inspection.id);
+    }
+  };
 
   const handleConfirmDecision = async () => {
     if (!requestContext || !selected) return;
@@ -83,82 +143,173 @@ export const VerificationPage: React.FC = () => {
     );
   }
 
-  if (!selected) {
+  if (error) {
     return (
       <div className="space-y-[16px]">
         <PageHeader
-          eyebrow="Repair Verification"
+          eyebrow={canDecide ? 'Repair Verification' : 'Verification Oversight (Read-Only)'}
+          title="Verification Queue"
+          subtitle="Image comparison does not prove a repair. Human review is the final decision."
+        />
+        <div
+          role="alert"
+          className="border border-[#B42318]/40 bg-[#FEF3F2] px-[14px] py-[12px] flex items-center justify-between gap-[10px] text-[13px] text-[#B42318]"
+        >
+          <span className="inline-flex items-center gap-[8px]">
+            <AlertTriangle className="w-[16px] h-[16px] shrink-0" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={load}
+            className="px-[10px] py-[5px] rounded bg-[#B42318] text-white text-[12px] font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (queue.length === 0) {
+    return (
+      <div className="space-y-[16px]">
+        <PageHeader
+          eyebrow={canDecide ? 'Repair Verification' : 'Verification Oversight (Read-Only)'}
           title="Verification Queue"
           subtitle="Image comparison does not prove a repair. Human review is the final decision."
         />
         <EmptyState
           variant="verification"
-          title="No jobs awaiting verification"
-          description="Submitted repairs with after-repair photos will appear here ordered by waiting time."
+          title="No repairs with evidence yet"
+          description="Submitted repairs with after-repair photos will appear here for comparison and decision."
         />
       </div>
     );
   }
 
-  const afterImages = selected.evidence?.afterImageUrls ?? ['/images/road/rw-06-repair-after-1280.jpg'];
-  const activeAfter = afterImages[afterIdx] ?? afterImages[0];
+  const afterImages = selected?.evidence?.afterImageUrls ?? [];
+  const activeAfter = afterImages[afterIdx] ?? afterImages[0] ?? '';
 
   return (
     <div className="space-y-[16px]">
       <PageHeader
         eyebrow={canDecide ? 'Verification Queue' : 'Verification Oversight (Read-Only)'}
-        title={`${selected.inspection.code} · ${selected.road.code}`}
+        title={selected ? `${selected.inspection.code} · ${selected.road.code}` : 'Verification Queue'}
         subtitle="Image comparison does not prove a repair. Your review is the final decision."
-        actions={
-          queue.length > 0 && (
-            <select
-              aria-label="Select job from verification queue"
-              value={selected.inspection.id}
-              onChange={(e) => navigate(`/app/verification/${e.target.value}`)}
-              className="px-[10px] py-[7px] border border-outline rounded text-[13px] bg-surface"
-            >
-              {queue.map((q) => (
-                <option key={q.inspection.id} value={q.inspection.id}>
-                  {q.inspection.code} · {q.road.code}
-                  {q.inspection.unableToConfirmFlag ? ' (Unable to confirm)' : ''}
-                </option>
-              ))}
-            </select>
-          )
-        }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
-        {/* Left: Before / After Slider */}
-        <div className="lg:col-span-8 space-y-[10px]">
-          <BeforeAfterSlider
-            beforeUrl={selected.evidence?.beforeImageUrl ?? selected.inspection.imageUrl}
-            afterUrl={activeAfter}
-          />
+      {/* Status Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-[8px] border-b border-outline pb-[10px]" role="tablist" aria-label="Verification status tabs">
+        {VERIFICATION_TABS.map((tab) => {
+          const active = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleTabChange(tab)}
+              className={`px-[12px] py-[6px] rounded text-[13px] font-medium border transition-colors ${
+                active
+                  ? 'border-primary bg-primary-tint text-primary'
+                  : 'border-outline bg-surface text-on-surface-secondary hover:bg-surface-soft hover:text-on-surface'
+              }`}
+            >
+              {tab} ({tabCounts[tab]})
+            </button>
+          );
+        })}
+      </div>
 
-          {afterImages.length > 1 && (
-            <div className="flex items-center gap-[8px]">
-              <span className="font-mono text-[11px] uppercase text-on-surface-secondary">
-                After-repair photos:
-              </span>
-              {afterImages.map((url, idx) => (
+      {!selected ? (
+        <EmptyState
+          variant="verification"
+          title={`No repairs in "${activeTab}"`}
+          description="Select another tab to inspect other repairs with uploaded evidence."
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
+          {/* Left: Repairs with Evidence List */}
+          <div className="lg:col-span-3 border border-outline bg-surface divide-y divide-outline self-start max-h-[620px] overflow-y-auto">
+            <div className="px-[12px] py-[9px] bg-surface-soft font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
+              Repairs with Evidence ({filteredQueue.length})
+            </div>
+            {filteredQueue.map((item) => {
+              const isSelected = item.inspection.id === selected.inspection.id;
+              const photoCount = item.evidence?.afterImageUrls.length ?? 0;
+              return (
                 <button
-                  key={idx}
+                  key={item.inspection.id}
                   type="button"
-                  onClick={() => setAfterIdx(idx)}
-                  className={`border p-[2px] ${
-                    idx === afterIdx ? 'border-primary' : 'border-outline'
+                  onClick={() => handleSelectItem(item.inspection.id)}
+                  className={`w-full text-left p-[12px] space-y-[5px] transition-colors ${
+                    isSelected ? 'bg-primary-tint/50' : 'hover:bg-surface-soft'
                   }`}
                 >
-                  <img src={resolveMediaUrl(url)} alt={`After ${idx + 1}`} className="w-[56px] h-[38px] object-cover" />
+                  <div className="flex items-center justify-between gap-[6px]">
+                    <SegmentTag>{item.inspection.code}</SegmentTag>
+                    <StatusChip
+                      status={item.inspection.status}
+                      unableToConfirm={Boolean(item.inspection.unableToConfirmFlag)}
+                    />
+                  </div>
+                  <div className="text-[13px] font-medium text-on-surface">
+                    {item.road.code} · {item.road.name}
+                  </div>
+                  <div className="font-mono text-[11px] text-on-surface-secondary">
+                    {photoCount} after photo{photoCount === 1 ? '' : 's'}
+                    {item.crew ? ` · ${item.crew.name}` : ''}
+                  </div>
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
+              );
+            })}
+          </div>
 
-        {/* Right: Evidence Metadata & Decision Panel */}
-        <div className="lg:col-span-4 space-y-[14px]">
+          {/* Center: Before / After Slider + Multiple After Photos */}
+          <div className="lg:col-span-5 space-y-[10px]">
+            {activeAfter ? (
+              <BeforeAfterSlider
+                beforeUrl={selected.evidence?.beforeImageUrl ?? selected.inspection.imageUrl}
+                afterUrl={activeAfter}
+              />
+            ) : (
+              <EmptyState
+                variant="verification"
+                title="No after-repair photo uploaded"
+                description="Waiting for crew to upload after-repair evidence."
+              />
+            )}
+
+            {afterImages.length > 1 && (
+              <div className="space-y-[6px]">
+                <div className="font-mono text-[11px] uppercase text-on-surface-secondary">
+                  After-repair photos ({afterImages.length} — select to compare):
+                </div>
+                <div className="flex flex-wrap items-center gap-[8px]">
+                  {afterImages.map((url, idx) => (
+                    <button
+                      key={`${selected.inspection.id}-${idx}`}
+                      type="button"
+                      onClick={() => setAfterIdx(idx)}
+                      className={`border p-[2px] ${
+                        idx === afterIdx ? 'border-primary ring-2 ring-primary/30' : 'border-outline'
+                      }`}
+                    >
+                      <img
+                        src={resolveMediaUrl(url)}
+                        alt={`After ${idx + 1}`}
+                        className="w-[68px] h-[46px] object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Evidence Metadata & Decision Panel */}
+          <div className="lg:col-span-4 space-y-[14px]">
           <div className="border border-outline bg-surface p-[16px] space-y-[10px]">
             <div className="flex items-center justify-between gap-[8px]">
               <SegmentTag>{selected.inspection.code}</SegmentTag>
@@ -284,17 +435,20 @@ export const VerificationPage: React.FC = () => {
               </div>
             )}
           </div>
+          </div>
         </div>
-      </div>
+      )}
 
-      <ConfirmDialog
-        open={confirmOpen}
-        title={`Confirm "${outcome}"`}
-        description={`Record verification outcome "${outcome}" for ${selected.inspection.code}? Verification decisions are immutable.`}
-        confirmLabel="Record decision"
-        onConfirm={handleConfirmDecision}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      {selected && (
+        <ConfirmDialog
+          open={confirmOpen}
+          title={`Confirm "${outcome}"`}
+          description={`Record verification outcome "${outcome}" for ${selected.inspection.code}? Verification decisions are immutable.`}
+          confirmLabel="Record decision"
+          onConfirm={handleConfirmDecision}
+          onCancel={() => setConfirmOpen(false)}
+        />
+      )}
     </div>
   );
 };

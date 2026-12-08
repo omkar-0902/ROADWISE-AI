@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_org_record_or_404, require_permission
@@ -10,6 +11,7 @@ from app.core.rbac import Permission, Role
 from app.models.domain import (
     CrewMember,
     Inspection,
+    RepairEvidence,
     RepairTask,
     User,
     VerificationDecision,
@@ -28,11 +30,19 @@ def list_verification_queue(
     current_user: User = Depends(require_permission(Permission.VERIFICATION_VIEW_QUEUE)),
     db: Session = Depends(get_db),
 ):
+    evidence_inspection_ids = (
+        db.query(RepairTask.inspection_id)
+        .join(RepairEvidence, RepairEvidence.repair_task_id == RepairTask.id)
+        .filter(RepairTask.org_id == current_user.org_id)
+    )
     inspections = (
         db.query(Inspection)
         .filter(
             Inspection.org_id == current_user.org_id,
-            Inspection.status.in_(("Awaiting Verification", "Verified", "Needs Rework")),
+            or_(
+                Inspection.status.in_(("Awaiting Verification", "Verified", "Needs Rework")),
+                Inspection.id.in_(evidence_inspection_ids),
+            ),
         )
         .order_by(Inspection.submitted_at.desc())
         .all()
