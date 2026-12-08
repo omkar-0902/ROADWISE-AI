@@ -9,6 +9,141 @@ import { useToast } from '../../components/app/Toast';
 import { dataRepository } from '../../services';
 import type { Crew, Invitation, Role, User } from '../../types/domain';
 
+interface InviteMemberFormProps {
+  assignableRoles: Role[];
+  onInvite: (values: { email: string; role: Role }) => Promise<void>;
+}
+
+const InviteMemberForm: React.FC<InviteMemberFormProps> = ({ assignableRoles, onInvite }) => {
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Role>('field_inspector');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setSubmitting(true);
+    try {
+      await onInvite({ email: email.trim(), role });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-[14px]">
+      <div>
+        <label htmlFor="inv-email" className="block text-[13px] font-medium mb-[4px]">
+          Work Email
+        </label>
+        <input
+          id="inv-email"
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="name@company.com"
+          className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
+        />
+      </div>
+      <div>
+        <label htmlFor="inv-role" className="block text-[13px] font-medium mb-[4px]">
+          Role
+        </label>
+        <select
+          id="inv-role"
+          value={role}
+          onChange={(e) => setRole(e.target.value as Role)}
+          className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
+        >
+          {assignableRoles.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_META[r].label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button
+        type="submit"
+        disabled={submitting}
+        className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium disabled:opacity-50"
+      >
+        {submitting ? 'Generating…' : 'Generate Invite Link'}
+      </button>
+    </form>
+  );
+};
+
+interface CrewFormProps {
+  initialCrew?: Crew;
+  crewCandidates: User[];
+  onSave: (values: { id?: string; name: string; memberIds: string[] }) => Promise<void>;
+}
+
+const CrewForm: React.FC<CrewFormProps> = ({ initialCrew, crewCandidates, onSave }) => {
+  const [name, setName] = useState(initialCrew?.name ?? '');
+  const [memberIds, setMemberIds] = useState<string[]>(initialCrew?.memberIds ?? []);
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await onSave({
+        id: initialCrew?.id,
+        name,
+        memberIds,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-[14px]">
+      <div>
+        <label htmlFor="crew-name" className="block text-[13px] font-medium mb-[4px]">
+          Crew Name
+        </label>
+        <input
+          id="crew-name"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Crew Gamma — West Corridor"
+          className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
+        />
+      </div>
+      <div className="space-y-[6px]">
+        <span className="block text-[13px] font-medium">Maintenance Crew Members</span>
+        {crewCandidates.map((u) => (
+          <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={memberIds.includes(u.id)}
+              onChange={() =>
+                setMemberIds((prev) =>
+                  prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
+                )
+              }
+              className="accent-primary"
+            />
+            <span>{u.name}</span>
+          </label>
+        ))}
+      </div>
+      <button
+        type="submit"
+        disabled={saving}
+        className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium disabled:opacity-50"
+      >
+        {saving ? 'Saving…' : 'Save Crew'}
+      </button>
+    </form>
+  );
+};
+
 export const TeamPage: React.FC = () => {
   const { session, requestContext } = useAuth();
   const { pushToast } = useToast();
@@ -19,14 +154,13 @@ export const TeamPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>('field_inspector');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [crewDrawerOpen, setCrewDrawerOpen] = useState(false);
-  const [editingCrewId, setEditingCrewId] = useState<string | undefined>();
-  const [crewName, setCrewName] = useState('');
-  const [crewMemberIds, setCrewMemberIds] = useState<string[]>([]);
+  const [editingCrew, setEditingCrew] = useState<Crew | undefined>(undefined);
+
+  const closeInviteDrawer = useCallback(() => setInviteOpen(false), []);
+  const closeCrewDrawer = useCallback(() => setCrewDrawerOpen(false), []);
 
   const load = useCallback(async () => {
     if (!requestContext) return;
@@ -49,12 +183,10 @@ export const TeamPage: React.FC = () => {
     load();
   }, [load]);
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!requestContext || !inviteEmail.trim()) return;
-    await dataRepository.inviteMember(requestContext, { email: inviteEmail, role: inviteRole });
+  const handleInvite = async (values: { email: string; role: Role }) => {
+    if (!requestContext || !values.email.trim()) return;
+    await dataRepository.inviteMember(requestContext, values);
     pushToast('Invitation link generated.', 'success');
-    setInviteEmail('');
     setInviteOpen(false);
     load();
   };
@@ -88,14 +220,9 @@ export const TeamPage: React.FC = () => {
     }
   };
 
-  const handleSaveCrew = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!requestContext || !crewName.trim()) return;
-    await dataRepository.upsertCrew(requestContext, {
-      id: editingCrewId,
-      name: crewName,
-      memberIds: crewMemberIds,
-    });
+  const handleSaveCrew = async (values: { id?: string; name: string; memberIds: string[] }) => {
+    if (!requestContext || !values.name.trim()) return;
+    await dataRepository.upsertCrew(requestContext, values);
     pushToast('Crew saved.', 'success');
     setCrewDrawerOpen(false);
     load();
@@ -195,9 +322,7 @@ export const TeamPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setEditingCrewId(undefined);
-                setCrewName('');
-                setCrewMemberIds([]);
+                setEditingCrew(undefined);
                 setCrewDrawerOpen(true);
               }}
               className="inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface text-[13px] font-medium hover:bg-surface-soft"
@@ -238,9 +363,7 @@ export const TeamPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingCrewId(crew.id);
-                    setCrewName(crew.name);
-                    setCrewMemberIds(crew.memberIds);
+                    setEditingCrew(crew);
                     setCrewDrawerOpen(true);
                   }}
                   className="text-[12px] text-primary hover:underline"
@@ -305,98 +428,29 @@ export const TeamPage: React.FC = () => {
       {/* Invite Drawer */}
       <Drawer
         open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
+        onClose={closeInviteDrawer}
         title="Invite Team Member"
         subtitle="Generates a copyable invite link for prototype onboarding."
       >
-        <form onSubmit={handleInvite} className="space-y-[14px]">
-          <div>
-            <label htmlFor="inv-email" className="block text-[13px] font-medium mb-[4px]">
-              Work Email
-            </label>
-            <input
-              id="inv-email"
-              type="email"
-              required
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="name@company.com"
-              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
-            />
-          </div>
-          <div>
-            <label htmlFor="inv-role" className="block text-[13px] font-medium mb-[4px]">
-              Role
-            </label>
-            <select
-              id="inv-role"
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as Role)}
-              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
-            >
-              {assignableRoles.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_META[r].label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="submit"
-            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium"
-          >
-            Generate Invite Link
-          </button>
-        </form>
+        {inviteOpen && (
+          <InviteMemberForm assignableRoles={assignableRoles} onInvite={handleInvite} />
+        )}
       </Drawer>
 
       {/* Crew Drawer */}
       <Drawer
         open={crewDrawerOpen}
-        onClose={() => setCrewDrawerOpen(false)}
-        title={editingCrewId ? 'Edit Maintenance Crew' : 'Create Maintenance Crew'}
+        onClose={closeCrewDrawer}
+        title={editingCrew ? 'Edit Maintenance Crew' : 'Create Maintenance Crew'}
       >
-        <form onSubmit={handleSaveCrew} className="space-y-[14px]">
-          <div>
-            <label htmlFor="crew-name" className="block text-[13px] font-medium mb-[4px]">
-              Crew Name
-            </label>
-            <input
-              id="crew-name"
-              required
-              value={crewName}
-              onChange={(e) => setCrewName(e.target.value)}
-              placeholder="e.g. Crew Gamma — West Corridor"
-              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
-            />
-          </div>
-          <div className="space-y-[6px]">
-            <span className="block text-[13px] font-medium">
-              Maintenance Crew Members
-            </span>
-            {crewCandidates.map((u) => (
-              <label key={u.id} className="flex items-center gap-[8px] text-[13px] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={crewMemberIds.includes(u.id)}
-                  onChange={() =>
-                    setCrewMemberIds((prev) =>
-                      prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
-                    )
-                  }
-                  className="accent-primary"
-                />
-                <span>{u.name}</span>
-              </label>
-            ))}
-          </div>
-          <button
-            type="submit"
-            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium"
-          >
-            Save Crew
-          </button>
-        </form>
+        {crewDrawerOpen && (
+          <CrewForm
+            key={editingCrew?.id ?? 'new'}
+            initialCrew={editingCrew}
+            crewCandidates={crewCandidates}
+            onSave={handleSaveCrew}
+          />
+        )}
       </Drawer>
     </div>
   );

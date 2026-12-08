@@ -21,6 +21,366 @@ import type { Crew } from '../../types/domain';
 
 const SAMPLE_AFTER_PHOTO = '/images/road/rw-06-repair-after-1280.jpg';
 
+function isContractExpired(item: InspectionEnriched | null): boolean {
+  if (!item) return false;
+  const r = item.road;
+  if (r.responsibilityType !== 'contract' || !r.coverageEnd) return false;
+  return r.coverageEnd < new Date().toISOString().slice(0, 10);
+}
+
+interface AssignRepairFormProps {
+  target: InspectionEnriched;
+  crews: Crew[];
+  onAssign: (values: {
+    inspectionId: string;
+    crewId: string;
+    dueDate: string;
+    notes: string;
+    contractOverrideNote?: string;
+  }) => Promise<void>;
+  onError: (msg: string) => void;
+}
+
+const AssignRepairForm: React.FC<AssignRepairFormProps> = ({
+  target,
+  crews,
+  onAssign,
+  onError,
+}) => {
+  const [crewId, setCrewId] = useState(crews[0]?.id ?? '');
+  const [dueDate, setDueDate] = useState('2026-12-14');
+  const [notes, setNotes] = useState(target.inspection.notes);
+  const [overrideConfirmed, setOverrideConfirmed] = useState(false);
+  const [overrideNote, setOverrideNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const effectiveCrewId = crewId || crews[0]?.id || '';
+  const expired = isContractExpired(target);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (target.road.responsibilityType === 'external') {
+      onError('External authority / action required — cannot assign repair.');
+      return;
+    }
+    if (expired && (!overrideConfirmed || !overrideNote.trim())) {
+      onError('Please confirm expired contract override with a note.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onAssign({
+        inspectionId: target.inspection.id,
+        crewId: effectiveCrewId,
+        dueDate,
+        notes: notes || target.inspection.notes,
+        contractOverrideNote: expired ? overrideNote : undefined,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-[16px]">
+      <div className="flex items-center justify-between">
+        <span className="text-[13px] font-medium">Road Responsibility</span>
+        <RoadResponsibilityBadge type={target.road.responsibilityType} />
+      </div>
+
+      {target.road.responsibilityType === 'external' ? (
+        <div className="p-[12px] border border-[#B42318]/40 bg-[#FEF3F2] text-[#B42318] text-[13px] space-y-[6px]">
+          <div className="font-medium flex items-center gap-[6px]">
+            <Ban className="w-[15px] h-[15px]" />
+            External authority / action required
+          </div>
+          <p>
+            This road is marked outside your organisation&apos;s responsibility. It can be tracked
+            as an observation, but cannot be assigned as an authorised repair task.
+          </p>
+        </div>
+      ) : (
+        <>
+          {expired && (
+            <div className="p-[12px] border border-[#B54708]/40 bg-[#FFFAEB] text-[#B54708] text-[13px] space-y-[8px]">
+              <div className="font-medium flex items-center gap-[6px]">
+                <AlertTriangle className="w-[15px] h-[15px]" />
+                Contract coverage ended on {target.road.coverageEnd}
+              </div>
+              <label className="flex items-start gap-[8px] cursor-pointer text-[12px]">
+                <input
+                  type="checkbox"
+                  checked={overrideConfirmed}
+                  onChange={(e) => setOverrideConfirmed(e.target.checked)}
+                  className="mt-[2px] accent-primary"
+                />
+                <span>Confirm authorised extension / work order override</span>
+              </label>
+              <input
+                value={overrideNote}
+                onChange={(e) => setOverrideNote(e.target.value)}
+                placeholder="Enter extension / work-order reference…"
+                className="w-full px-[10px] py-[7px] border border-[#B54708]/40 rounded bg-white text-on-surface text-[13px]"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="assign-crew" className="block text-[13px] font-medium mb-[4px]">
+              Maintenance Crew
+            </label>
+            <select
+              id="assign-crew"
+              value={effectiveCrewId}
+              onChange={(e) => setCrewId(e.target.value)}
+              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
+            >
+              {crews.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.memberIds.length} members)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="assign-due" className="block text-[13px] font-medium mb-[4px]">
+              Due Date
+            </label>
+            <input
+              id="assign-due"
+              type="date"
+              required
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="assign-notes" className="block text-[13px] font-medium mb-[4px]">
+              Repair Instructions
+            </label>
+            <textarea
+              id="assign-notes"
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full px-[10px] py-[9px] border border-outline rounded text-[13px]"
+            />
+          </div>
+
+          <ResponsibilityDisclaimer />
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-50"
+          >
+            {submitting ? 'Assigning…' : 'Confirm & Assign Repair'}
+          </button>
+        </>
+      )}
+    </form>
+  );
+};
+
+interface ReassignRepairFormProps {
+  target: InspectionEnriched;
+  crews: Crew[];
+  onReassign: (repairTaskId: string, crewId: string) => Promise<void>;
+}
+
+const ReassignRepairForm: React.FC<ReassignRepairFormProps> = ({
+  target,
+  crews,
+  onReassign,
+}) => {
+  const [crewId, setCrewId] = useState(target.repairTask?.crewId ?? crews[0]?.id ?? '');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!target.repairTask) return;
+    setSubmitting(true);
+    try {
+      await onReassign(target.repairTask.id, crewId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-[14px]">
+      <div>
+        <label htmlFor="reassign-crew" className="block text-[13px] font-medium mb-[4px]">
+          Select New Crew
+        </label>
+        <select
+          id="reassign-crew"
+          value={crewId}
+          onChange={(e) => setCrewId(e.target.value)}
+          className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
+        >
+          {crews.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button
+        type="submit"
+        disabled={submitting}
+        className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium disabled:opacity-50"
+      >
+        {submitting ? 'Saving…' : 'Save Reassignment'}
+      </button>
+    </form>
+  );
+};
+
+interface CrewJobUpdateFormProps {
+  target: InspectionEnriched;
+  onUploadFiles: (files: FileList) => Promise<string[]>;
+  onProgress: (values: {
+    repairTaskId: string;
+    inspectionCode: string;
+    nextStatus: 'In Progress' | 'Awaiting Verification';
+    notes: string;
+    afterImageUrls?: string[];
+  }) => Promise<void>;
+}
+
+const CrewJobUpdateForm: React.FC<CrewJobUpdateFormProps> = ({
+  target,
+  onUploadFiles,
+  onProgress,
+}) => {
+  const [workNotes, setWorkNotes] = useState(target.repairTask?.notes ?? '');
+  const [afterPhotos, setAfterPhotos] = useState<string[]>(
+    target.evidence?.afterImageUrls ?? []
+  );
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const urls = await onUploadFiles(files);
+    if (urls.length > 0) setAfterPhotos((prev) => [...prev, ...urls]);
+  };
+
+  const triggerProgress = async (nextStatus: 'In Progress' | 'Awaiting Verification') => {
+    if (!target.repairTask) return;
+    setSubmitting(true);
+    try {
+      await onProgress({
+        repairTaskId: target.repairTask.id,
+        inspectionCode: target.inspection.code,
+        nextStatus,
+        notes: workNotes || target.repairTask.notes,
+        afterImageUrls: nextStatus === 'Awaiting Verification' ? afterPhotos : undefined,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-[16px]">
+      <StatusChip status={target.inspection.status} isOverdue={target.isOverdue} />
+
+      <div className="bg-asphalt-950 border border-asphalt-700 p-[4px]">
+        <img
+          src={resolveMediaUrl(target.inspection.imageUrl)}
+          alt="Before repair"
+          className="w-full h-[160px] object-cover rounded-none"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="crew-notes" className="block text-[13px] font-medium mb-[4px]">
+          Work Notes
+        </label>
+        <textarea
+          id="crew-notes"
+          rows={3}
+          value={workNotes}
+          onChange={(e) => setWorkNotes(e.target.value)}
+          placeholder="Record materials used, patch dimensions, or site conditions…"
+          className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
+        />
+      </div>
+
+      {(target.inspection.status === 'Assigned' ||
+        target.inspection.status === 'Needs Rework') && (
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => triggerProgress('In Progress')}
+          className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-50"
+        >
+          {target.inspection.status === 'Needs Rework'
+            ? 'Resume Repair Work (In Progress)'
+            : 'Start Repair Work (In Progress)'}
+        </button>
+      )}
+
+      {target.inspection.status === 'In Progress' && (
+        <div className="space-y-[12px] pt-[8px] border-t border-outline">
+          <div className="text-[13px] font-medium">
+            After-Repair Evidence ({afterPhotos.length} photo(s))
+          </div>
+          <div className="flex flex-wrap gap-[8px]">
+            <label className="cursor-pointer inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface-soft text-[13px] font-medium hover:bg-primary-tint">
+              <Camera className="w-[15px] h-[15px] text-primary" />
+              Upload after photo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                capture="environment"
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setAfterPhotos((prev) => [...prev, SAMPLE_AFTER_PHOTO])}
+              className="px-[10px] py-[8px] rounded border border-outline text-[12px] hover:bg-surface-soft"
+            >
+              + Use sample after photo
+            </button>
+          </div>
+
+          {afterPhotos.length > 0 && (
+            <div className="grid grid-cols-3 gap-[6px]">
+              {afterPhotos.map((url, idx) => (
+                <img
+                  key={idx}
+                  src={resolveMediaUrl(url)}
+                  alt={`After repair ${idx + 1}`}
+                  className="h-[64px] w-full object-cover border border-outline"
+                />
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={afterPhotos.length === 0 || submitting}
+            onClick={() => triggerProgress('Awaiting Verification')}
+            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-45 inline-flex items-center justify-center gap-[6px]"
+          >
+            <CheckCircle2 className="w-[16px] h-[16px]" />
+            Submit for Verification
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const RepairsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -32,21 +392,13 @@ export const RepairsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Assign Drawer state (Administrator)
   const [assignTarget, setAssignTarget] = useState<InspectionEnriched | null>(null);
-  const [crewId, setCrewId] = useState('');
-  const [dueDate, setDueDate] = useState('2026-12-14');
-  const [assignNotes, setAssignNotes] = useState('');
-  const [contractOverrideConfirmed, setContractOverrideConfirmed] = useState(false);
-  const [contractOverrideNote, setContractOverrideNote] = useState('');
-
-  // Reassign state
   const [reassignTarget, setReassignTarget] = useState<InspectionEnriched | null>(null);
-
-  // Crew Update Drawer state (Field Operations Team)
   const [jobTarget, setJobTarget] = useState<InspectionEnriched | null>(null);
-  const [workNotes, setWorkNotes] = useState('');
-  const [afterPhotos, setAfterPhotos] = useState<string[]>([]);
+
+  const closeAssignDrawer = useCallback(() => setAssignTarget(null), []);
+  const closeReassignDrawer = useCallback(() => setReassignTarget(null), []);
+  const closeJobDrawer = useCallback(() => setJobTarget(null), []);
 
   const load = useCallback(async () => {
     if (!requestContext) return;
@@ -60,7 +412,6 @@ export const RepairsPage: React.FC = () => {
       ]);
       setItems(repairs);
       setCrews(crewList);
-      if (crewList[0] && !crewId) setCrewId(crewList[0].id);
 
       const assignParam = searchParams.get('assign');
       if (assignParam) {
@@ -75,7 +426,7 @@ export const RepairsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [requestContext, crewId, searchParams, setSearchParams]);
+  }, [requestContext, searchParams, setSearchParams]);
 
   useEffect(() => {
     load();
@@ -89,48 +440,34 @@ export const RepairsPage: React.FC = () => {
   );
   const activeAndDone = items.filter((i) => i.repairTask !== null);
 
-  const isContractExpired = (item: InspectionEnriched | null) => {
-    if (!item) return false;
-    const r = item.road;
-    if (r.responsibilityType !== 'contract' || !r.coverageEnd) return false;
-    return r.coverageEnd < new Date().toISOString().slice(0, 10);
-  };
-
-  const handleAssignSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!requestContext || !assignTarget) return;
-    if (assignTarget.road.responsibilityType === 'external') {
-      pushToast('External authority / action required — cannot assign repair.', 'error');
-      return;
-    }
-    if (isContractExpired(assignTarget) && (!contractOverrideConfirmed || !contractOverrideNote.trim())) {
-      pushToast('Please confirm expired contract override with a note.', 'error');
-      return;
-    }
+  const handleAssignSubmit = async (values: {
+    inspectionId: string;
+    crewId: string;
+    dueDate: string;
+    notes: string;
+    contractOverrideNote?: string;
+  }) => {
+    if (!requestContext) return;
     try {
-      await dataRepository.assignRepair(requestContext, assignTarget.inspection.id, {
-        crewId,
-        dueDate,
-        notes: assignNotes || assignTarget.inspection.notes,
-        contractOverrideNote: isContractExpired(assignTarget) ? contractOverrideNote : undefined,
+      await dataRepository.assignRepair(requestContext, values.inspectionId, {
+        crewId: values.crewId,
+        dueDate: values.dueDate,
+        notes: values.notes,
+        contractOverrideNote: values.contractOverrideNote,
       });
-      pushToast(`Assigned ${assignTarget.inspection.code} to crew.`, 'success');
+      pushToast(`Assigned inspection to crew.`, 'success');
       setAssignTarget(null);
-      setAssignNotes('');
-      setContractOverrideConfirmed(false);
-      setContractOverrideNote('');
       load();
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Assignment failed.', 'error');
     }
   };
 
-  const handleReassignSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!requestContext || !reassignTarget?.repairTask) return;
+  const handleReassignSubmit = async (repairTaskId: string, nextCrewId: string) => {
+    if (!requestContext) return;
     try {
-      await dataRepository.reassignRepair(requestContext, reassignTarget.repairTask.id, crewId);
-      pushToast(`Reassigned ${reassignTarget.inspection.code}.`, 'success');
+      await dataRepository.reassignRepair(requestContext, repairTaskId, nextCrewId);
+      pushToast(`Crew reassignment saved.`, 'success');
       setReassignTarget(null);
       load();
     } catch (err) {
@@ -138,41 +475,43 @@ export const RepairsPage: React.FC = () => {
     }
   };
 
-  const handleCrewFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || !requestContext) return;
+  const handleCrewFileUpload = async (files: FileList): Promise<string[]> => {
+    if (!requestContext) return [];
     if (appConfig.useMock) {
-      const urls = Array.from(files).map((f) => URL.createObjectURL(f));
-      setAfterPhotos((prev) => [...prev, ...urls]);
-      return;
+      return Array.from(files).map((f) => URL.createObjectURL(f));
     }
     try {
       const uploaded = await Promise.all(
         Array.from(files).map((file) => dataRepository.uploadImage(requestContext, file))
       );
-      setAfterPhotos((prev) => [...prev, ...uploaded.map((u) => u.imageUrl)]);
+      return uploaded.map((u) => u.imageUrl);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Unable to upload photo.', 'error');
+      return [];
     }
   };
 
-  const handleCrewProgress = async (nextStatus: 'In Progress' | 'Awaiting Verification') => {
-    if (!requestContext || !jobTarget?.repairTask) return;
+  const handleCrewProgress = async (values: {
+    repairTaskId: string;
+    inspectionCode: string;
+    nextStatus: 'In Progress' | 'Awaiting Verification';
+    notes: string;
+    afterImageUrls?: string[];
+  }) => {
+    if (!requestContext) return;
     try {
-      await dataRepository.updateRepairProgress(requestContext, jobTarget.repairTask.id, {
-        status: nextStatus,
-        notes: workNotes || jobTarget.repairTask.notes,
-        afterImageUrls: nextStatus === 'Awaiting Verification' ? afterPhotos : undefined,
+      await dataRepository.updateRepairProgress(requestContext, values.repairTaskId, {
+        status: values.nextStatus,
+        notes: values.notes,
+        afterImageUrls: values.afterImageUrls,
       });
       pushToast(
-        nextStatus === 'In Progress'
-          ? `${jobTarget.inspection.code} marked In Progress.`
-          : `${jobTarget.inspection.code} submitted for verification.`,
+        values.nextStatus === 'In Progress'
+          ? `${values.inspectionCode} marked In Progress.`
+          : `${values.inspectionCode} submitted for verification.`,
         'success'
       );
       setJobTarget(null);
-      setAfterPhotos([]);
-      setWorkNotes('');
       load();
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Update failed.', 'error');
@@ -245,7 +584,6 @@ export const RepairsPage: React.FC = () => {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setCrewId(r.repairTask!.crewId);
                 setReassignTarget(r);
               }}
               className="px-[10px] py-[5px] border border-outline rounded text-[12px] font-medium hover:bg-surface-soft"
@@ -260,8 +598,6 @@ export const RepairsPage: React.FC = () => {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setWorkNotes(r.repairTask?.notes ?? '');
-                  setAfterPhotos(r.evidence?.afterImageUrls ?? []);
                   setJobTarget(r);
                 }}
                 className="px-[10px] py-[5px] rounded bg-primary text-on-primary text-[12px] font-medium hover:bg-primary-hover"
@@ -338,10 +674,7 @@ export const RepairsPage: React.FC = () => {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        setAssignNotes(item.inspection.notes);
-                        setAssignTarget(item);
-                      }}
+                      onClick={() => setAssignTarget(item)}
                       className="w-full py-[8px] rounded bg-primary text-on-primary text-[13px] font-medium hover:bg-primary-hover inline-flex items-center justify-center gap-[6px]"
                     >
                       <Wrench className="w-[14px] h-[14px]" />
@@ -389,8 +722,6 @@ export const RepairsPage: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setWorkNotes(r.repairTask?.notes ?? '');
-                        setAfterPhotos(r.evidence?.afterImageUrls ?? []);
                         setJobTarget(r);
                       }}
                       className="px-[10px] py-[5px] rounded bg-primary text-on-primary text-[12px]"
@@ -407,244 +738,51 @@ export const RepairsPage: React.FC = () => {
       {/* Administrator Assign Drawer */}
       <Drawer
         open={Boolean(assignTarget)}
-        onClose={() => setAssignTarget(null)}
+        onClose={closeAssignDrawer}
         title={assignTarget ? `Assign Repair · ${assignTarget.inspection.code}` : ''}
         subtitle={assignTarget ? `${assignTarget.road.code} · ${assignTarget.road.name}` : ''}
       >
         {assignTarget && (
-          <form onSubmit={handleAssignSubmit} className="space-y-[16px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-medium">Road Responsibility</span>
-              <RoadResponsibilityBadge type={assignTarget.road.responsibilityType} />
-            </div>
-
-            {assignTarget.road.responsibilityType === 'external' ? (
-              <div className="p-[12px] border border-[#B42318]/40 bg-[#FEF3F2] text-[#B42318] text-[13px] space-y-[6px]">
-                <div className="font-medium flex items-center gap-[6px]">
-                  <Ban className="w-[15px] h-[15px]" />
-                  External authority / action required
-                </div>
-                <p>
-                  This road is marked outside your organisation&apos;s responsibility. It can be
-                  tracked as an observation, but cannot be assigned as an authorised repair task.
-                </p>
-              </div>
-            ) : (
-              <>
-                {isContractExpired(assignTarget) && (
-                  <div className="p-[12px] border border-[#B54708]/40 bg-[#FFFAEB] text-[#B54708] text-[13px] space-y-[8px]">
-                    <div className="font-medium flex items-center gap-[6px]">
-                      <AlertTriangle className="w-[15px] h-[15px]" />
-                      Contract coverage ended on {assignTarget.road.coverageEnd}
-                    </div>
-                    <label className="flex items-start gap-[8px] cursor-pointer text-[12px]">
-                      <input
-                        type="checkbox"
-                        checked={contractOverrideConfirmed}
-                        onChange={(e) => setContractOverrideConfirmed(e.target.checked)}
-                        className="mt-[2px] accent-primary"
-                      />
-                      <span>Confirm authorised extension / work order override</span>
-                    </label>
-                    <input
-                      value={contractOverrideNote}
-                      onChange={(e) => setContractOverrideNote(e.target.value)}
-                      placeholder="Enter extension / work-order reference…"
-                      className="w-full px-[10px] py-[7px] border border-[#B54708]/40 rounded bg-white text-on-surface text-[13px]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label htmlFor="assign-crew" className="block text-[13px] font-medium mb-[4px]">
-                    Maintenance Crew
-                  </label>
-                  <select
-                    id="assign-crew"
-                    value={crewId}
-                    onChange={(e) => setCrewId(e.target.value)}
-                    className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
-                  >
-                    {crews.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.memberIds.length} members)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="assign-due" className="block text-[13px] font-medium mb-[4px]">
-                    Due Date
-                  </label>
-                  <input
-                    id="assign-due"
-                    type="date"
-                    required
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px]"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="assign-notes" className="block text-[13px] font-medium mb-[4px]">
-                    Repair Instructions
-                  </label>
-                  <textarea
-                    id="assign-notes"
-                    rows={3}
-                    value={assignNotes}
-                    onChange={(e) => setAssignNotes(e.target.value)}
-                    className="w-full px-[10px] py-[9px] border border-outline rounded text-[13px]"
-                  />
-                </div>
-
-                <ResponsibilityDisclaimer />
-
-                <button
-                  type="submit"
-                  className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
-                >
-                  Confirm & Assign Repair
-                </button>
-              </>
-            )}
-          </form>
+          <AssignRepairForm
+            key={assignTarget.inspection.id}
+            target={assignTarget}
+            crews={crews}
+            onAssign={handleAssignSubmit}
+            onError={(msg) => pushToast(msg, 'error')}
+          />
         )}
       </Drawer>
 
       {/* Administrator Reassign Drawer */}
       <Drawer
         open={Boolean(reassignTarget)}
-        onClose={() => setReassignTarget(null)}
+        onClose={closeReassignDrawer}
         title={reassignTarget ? `Reassign · ${reassignTarget.inspection.code}` : ''}
       >
-        <form onSubmit={handleReassignSubmit} className="space-y-[14px]">
-          <div>
-            <label htmlFor="reassign-crew" className="block text-[13px] font-medium mb-[4px]">
-              Select New Crew
-            </label>
-            <select
-              id="reassign-crew"
-              value={crewId}
-              onChange={(e) => setCrewId(e.target.value)}
-              className="w-full px-[10px] py-[9px] border border-outline rounded text-[14px] bg-surface"
-            >
-              {crews.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="submit"
-            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium"
-          >
-            Save Reassignment
-          </button>
-        </form>
+        {reassignTarget && (
+          <ReassignRepairForm
+            key={reassignTarget.inspection.id}
+            target={reassignTarget}
+            crews={crews}
+            onReassign={handleReassignSubmit}
+          />
+        )}
       </Drawer>
 
       {/* Field Operations Team Job Update Drawer */}
       <Drawer
         open={Boolean(jobTarget)}
-        onClose={() => setJobTarget(null)}
+        onClose={closeJobDrawer}
         title={jobTarget ? `Update Repair · ${jobTarget.inspection.code}` : ''}
         subtitle={jobTarget ? `${jobTarget.road.code} · ${jobTarget.road.name}` : ''}
       >
         {jobTarget && (
-          <div className="space-y-[16px]">
-            <StatusChip status={jobTarget.inspection.status} isOverdue={jobTarget.isOverdue} />
-
-            <div className="bg-asphalt-950 border border-asphalt-700 p-[4px]">
-              <img
-                src={resolveMediaUrl(jobTarget.inspection.imageUrl)}
-                alt="Before repair"
-                className="w-full h-[160px] object-cover rounded-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="crew-notes" className="block text-[13px] font-medium mb-[4px]">
-                Work Notes
-              </label>
-              <textarea
-                id="crew-notes"
-                rows={3}
-                value={workNotes}
-                onChange={(e) => setWorkNotes(e.target.value)}
-                placeholder="Record materials used, patch dimensions, or site conditions…"
-                className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
-              />
-            </div>
-
-            {(jobTarget.inspection.status === 'Assigned' ||
-              jobTarget.inspection.status === 'Needs Rework') && (
-              <button
-                type="button"
-                onClick={() => handleCrewProgress('In Progress')}
-                className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover"
-              >
-                {jobTarget.inspection.status === 'Needs Rework'
-                  ? 'Resume Repair Work (In Progress)'
-                  : 'Start Repair Work (In Progress)'}
-              </button>
-            )}
-
-            {jobTarget.inspection.status === 'In Progress' && (
-              <div className="space-y-[12px] pt-[8px] border-t border-outline">
-                <div className="text-[13px] font-medium">
-                  After-Repair Evidence ({afterPhotos.length} photo(s))
-                </div>
-                <div className="flex flex-wrap gap-[8px]">
-                  <label className="cursor-pointer inline-flex items-center gap-[6px] px-[12px] py-[8px] rounded border border-outline bg-surface-soft text-[13px] font-medium hover:bg-primary-tint">
-                    <Camera className="w-[15px] h-[15px] text-primary" />
-                    Upload after photo
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      multiple
-                      capture="environment"
-                      onChange={handleCrewFileUpload}
-                      className="sr-only"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setAfterPhotos((prev) => [...prev, SAMPLE_AFTER_PHOTO])}
-                    className="px-[10px] py-[8px] rounded border border-outline text-[12px] hover:bg-surface-soft"
-                  >
-                    + Use sample after photo
-                  </button>
-                </div>
-
-                {afterPhotos.length > 0 && (
-                  <div className="grid grid-cols-3 gap-[6px]">
-                    {afterPhotos.map((url, idx) => (
-                      <img
-                        key={idx}
-                        src={resolveMediaUrl(url)}
-                        alt={`After repair ${idx + 1}`}
-                        className="h-[64px] w-full object-cover border border-outline"
-                      />
-                    ))}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  disabled={afterPhotos.length === 0}
-                  onClick={() => handleCrewProgress('Awaiting Verification')}
-                  className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover disabled:opacity-45 inline-flex items-center justify-center gap-[6px]"
-                >
-                  <CheckCircle2 className="w-[16px] h-[16px]" />
-                  Submit for Verification
-                </button>
-              </div>
-            )}
-          </div>
+          <CrewJobUpdateForm
+            key={jobTarget.inspection.id}
+            target={jobTarget}
+            onUploadFiles={handleCrewFileUpload}
+            onProgress={handleCrewProgress}
+          />
         )}
       </Drawer>
     </div>

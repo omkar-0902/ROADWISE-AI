@@ -14,6 +14,188 @@ import { useToast } from '../../components/app/Toast';
 import { dataRepository } from '../../services';
 import type { ResponsibilityType, Road, RoadImportance } from '../../types/domain';
 
+interface RoadFormValues {
+  id?: string;
+  code: string;
+  name: string;
+  responsibilityType: ResponsibilityType;
+  contractReference?: string;
+  coverageStart?: string;
+  coverageEnd?: string;
+  roadImportance: RoadImportance;
+  notes?: string;
+}
+
+interface RoadSegmentFormProps {
+  initialRoad?: Road;
+  onSave: (values: RoadFormValues) => Promise<void>;
+}
+
+const RoadSegmentForm: React.FC<RoadSegmentFormProps> = ({ initialRoad, onSave }) => {
+  const [code, setCode] = useState(initialRoad?.code ?? '');
+  const [name, setName] = useState(initialRoad?.name ?? '');
+  const [responsibilityType, setResponsibilityType] = useState<ResponsibilityType>(
+    initialRoad?.responsibilityType ?? 'contract'
+  );
+  const [contractReference, setContractReference] = useState(initialRoad?.contractReference ?? '');
+  const [coverageStart, setCoverageStart] = useState(initialRoad?.coverageStart ?? '');
+  const [coverageEnd, setCoverageEnd] = useState(initialRoad?.coverageEnd ?? '');
+  const [roadImportance, setRoadImportance] = useState<RoadImportance>(
+    initialRoad?.roadImportance ?? 'Medium'
+  );
+  const [notes, setNotes] = useState(initialRoad?.notes ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSave({
+        id: initialRoad?.id,
+        code,
+        name,
+        responsibilityType,
+        contractReference: contractReference || undefined,
+        coverageStart: coverageStart || undefined,
+        coverageEnd: coverageEnd || undefined,
+        roadImportance,
+        notes: notes || undefined,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-[14px]">
+      <div className="grid grid-cols-2 gap-[10px]">
+        <div>
+          <label htmlFor="road-code" className="block text-[13px] font-medium mb-[4px]">
+            Segment Code
+          </label>
+          <input
+            id="road-code"
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="SEG-32"
+            className="w-full px-[10px] py-[8px] border border-outline rounded font-mono text-[13px]"
+          />
+        </div>
+        <div>
+          <label htmlFor="road-imp" className="block text-[13px] font-medium mb-[4px]">
+            Road Importance
+          </label>
+          <select
+            id="road-imp"
+            value={roadImportance}
+            onChange={(e) => setRoadImportance(e.target.value as RoadImportance)}
+            className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px] bg-surface"
+          >
+            <option value="Low">Low (8 pts)</option>
+            <option value="Medium">Medium (16 pts)</option>
+            <option value="High">High (25 pts)</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="road-name" className="block text-[13px] font-medium mb-[4px]">
+          Road Name
+        </label>
+        <input
+          id="road-name"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="w-full px-[10px] py-[8px] border border-outline rounded text-[14px]"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="road-resp" className="block text-[13px] font-medium mb-[4px]">
+          Responsibility Type
+        </label>
+        <select
+          id="road-resp"
+          value={responsibilityType}
+          onChange={(e) => setResponsibilityType(e.target.value as ResponsibilityType)}
+          className="w-full px-[10px] py-[8px] border border-outline rounded text-[14px] bg-surface"
+        >
+          <option value="client_owned">Client-owned / Private</option>
+          <option value="contract">Covered by contract</option>
+          <option value="external">External / Not authorised</option>
+        </select>
+      </div>
+
+      {responsibilityType === 'contract' && (
+        <div className="space-y-[10px] p-[12px] border border-outline bg-surface-soft">
+          <div>
+            <label htmlFor="road-ref" className="block text-[12px] font-medium mb-[4px]">
+              Contract Reference
+            </label>
+            <input
+              id="road-ref"
+              value={contractReference}
+              onChange={(e) => setContractReference(e.target.value)}
+              className="w-full px-[10px] py-[7px] border border-outline rounded bg-surface font-mono text-[13px]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-[10px]">
+            <div>
+              <label htmlFor="road-start" className="block text-[12px] font-medium mb-[4px]">
+                Coverage Start
+              </label>
+              <input
+                id="road-start"
+                type="date"
+                value={coverageStart}
+                onChange={(e) => setCoverageStart(e.target.value)}
+                className="w-full px-[8px] py-[7px] border border-outline rounded bg-surface text-[13px]"
+              />
+            </div>
+            <div>
+              <label htmlFor="road-end" className="block text-[12px] font-medium mb-[4px]">
+                Coverage End
+              </label>
+              <input
+                id="road-end"
+                type="date"
+                value={coverageEnd}
+                onChange={(e) => setCoverageEnd(e.target.value)}
+                className="w-full px-[8px] py-[7px] border border-outline rounded bg-surface text-[13px]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="road-notes" className="block text-[13px] font-medium mb-[4px]">
+          Notes
+        </label>
+        <textarea
+          id="road-notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
+        />
+      </div>
+
+      <ResponsibilityDisclaimer />
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium disabled:opacity-50"
+      >
+        {saving ? 'Saving…' : 'Save Road Record'}
+      </button>
+    </form>
+  );
+};
+
 export const RoadsPage: React.FC = () => {
   const { session, requestContext } = useAuth();
   const { pushToast } = useToast();
@@ -21,16 +203,9 @@ export const RoadsPage: React.FC = () => {
   const [roads, setRoads] = useState<Road[]>([]);
   const [loading, setLoading] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingRoad, setEditingRoad] = useState<Road | undefined>(undefined);
 
-  const [editingId, setEditingId] = useState<string | undefined>();
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [responsibilityType, setResponsibilityType] = useState<ResponsibilityType>('contract');
-  const [contractReference, setContractReference] = useState('');
-  const [coverageStart, setCoverageStart] = useState('');
-  const [coverageEnd, setCoverageEnd] = useState('');
-  const [roadImportance, setRoadImportance] = useState<RoadImportance>('Medium');
-  const [notes, setNotes] = useState('');
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const load = useCallback(async () => {
     if (!requestContext) return;
@@ -51,32 +226,13 @@ export const RoadsPage: React.FC = () => {
   const today = new Date().toISOString().slice(0, 10);
 
   const openEditor = (road?: Road) => {
-    setEditingId(road?.id);
-    setCode(road?.code ?? '');
-    setName(road?.name ?? '');
-    setResponsibilityType(road?.responsibilityType ?? 'contract');
-    setContractReference(road?.contractReference ?? '');
-    setCoverageStart(road?.coverageStart ?? '');
-    setCoverageEnd(road?.coverageEnd ?? '');
-    setRoadImportance(road?.roadImportance ?? 'Medium');
-    setNotes(road?.notes ?? '');
+    setEditingRoad(road);
     setDrawerOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (values: RoadFormValues) => {
     if (!requestContext) return;
-    await dataRepository.upsertRoad(requestContext, {
-      id: editingId,
-      code,
-      name,
-      responsibilityType,
-      contractReference: contractReference || undefined,
-      coverageStart: coverageStart || undefined,
-      coverageEnd: coverageEnd || undefined,
-      roadImportance,
-      notes: notes || undefined,
-    });
+    await dataRepository.upsertRoad(requestContext, values);
     pushToast('Road record saved.', 'success');
     setDrawerOpen(false);
     load();
@@ -176,134 +332,16 @@ export const RoadsPage: React.FC = () => {
 
       <Drawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title={editingId ? 'Edit Road Segment' : 'Add Road Segment'}
+        onClose={closeDrawer}
+        title={editingRoad ? 'Edit Road Segment' : 'Add Road Segment'}
       >
-        <form onSubmit={handleSave} className="space-y-[14px]">
-          <div className="grid grid-cols-2 gap-[10px]">
-            <div>
-              <label htmlFor="road-code" className="block text-[13px] font-medium mb-[4px]">
-                Segment Code
-              </label>
-              <input
-                id="road-code"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="SEG-32"
-                className="w-full px-[10px] py-[8px] border border-outline rounded font-mono text-[13px]"
-              />
-            </div>
-            <div>
-              <label htmlFor="road-imp" className="block text-[13px] font-medium mb-[4px]">
-                Road Importance
-              </label>
-              <select
-                id="road-imp"
-                value={roadImportance}
-                onChange={(e) => setRoadImportance(e.target.value as RoadImportance)}
-                className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px] bg-surface"
-              >
-                <option value="Low">Low (8 pts)</option>
-                <option value="Medium">Medium (16 pts)</option>
-                <option value="High">High (25 pts)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="road-name" className="block text-[13px] font-medium mb-[4px]">
-              Road Name
-            </label>
-            <input
-              id="road-name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-[10px] py-[8px] border border-outline rounded text-[14px]"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="road-resp" className="block text-[13px] font-medium mb-[4px]">
-              Responsibility Type
-            </label>
-            <select
-              id="road-resp"
-              value={responsibilityType}
-              onChange={(e) => setResponsibilityType(e.target.value as ResponsibilityType)}
-              className="w-full px-[10px] py-[8px] border border-outline rounded text-[14px] bg-surface"
-            >
-              <option value="client_owned">Client-owned / Private</option>
-              <option value="contract">Covered by contract</option>
-              <option value="external">External / Not authorised</option>
-            </select>
-          </div>
-
-          {responsibilityType === 'contract' && (
-            <div className="space-y-[10px] p-[12px] border border-outline bg-surface-soft">
-              <div>
-                <label htmlFor="road-ref" className="block text-[12px] font-medium mb-[4px]">
-                  Contract Reference
-                </label>
-                <input
-                  id="road-ref"
-                  value={contractReference}
-                  onChange={(e) => setContractReference(e.target.value)}
-                  className="w-full px-[10px] py-[7px] border border-outline rounded bg-surface font-mono text-[13px]"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-[10px]">
-                <div>
-                  <label htmlFor="road-start" className="block text-[12px] font-medium mb-[4px]">
-                    Coverage Start
-                  </label>
-                  <input
-                    id="road-start"
-                    type="date"
-                    value={coverageStart}
-                    onChange={(e) => setCoverageStart(e.target.value)}
-                    className="w-full px-[8px] py-[7px] border border-outline rounded bg-surface text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="road-end" className="block text-[12px] font-medium mb-[4px]">
-                    Coverage End
-                  </label>
-                  <input
-                    id="road-end"
-                    type="date"
-                    value={coverageEnd}
-                    onChange={(e) => setCoverageEnd(e.target.value)}
-                    className="w-full px-[8px] py-[7px] border border-outline rounded bg-surface text-[13px]"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="road-notes" className="block text-[13px] font-medium mb-[4px]">
-              Notes
-            </label>
-            <textarea
-              id="road-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-[10px] py-[8px] border border-outline rounded text-[13px]"
-            />
-          </div>
-
-          <ResponsibilityDisclaimer />
-
-          <button
-            type="submit"
-            className="w-full py-[10px] rounded bg-primary text-on-primary text-[14px] font-medium"
-          >
-            Save Road Record
-          </button>
-        </form>
+        {drawerOpen && (
+          <RoadSegmentForm
+            key={editingRoad?.id ?? 'new'}
+            initialRoad={editingRoad}
+            onSave={handleSave}
+          />
+        )}
       </Drawer>
     </div>
   );
