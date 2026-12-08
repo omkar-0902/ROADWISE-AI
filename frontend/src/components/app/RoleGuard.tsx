@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ShieldOff } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { canAccessRoute } from '../../auth/rbac';
+import { canAccessRoute, getRoleHomePath } from '../../auth/rbac';
 
 interface RoleGuardProps {
   children: React.ReactNode;
@@ -43,7 +43,7 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({ children }) => {
         </p>
         <button
           type="button"
-          onClick={() => navigate('/app/overview')}
+          onClick={() => navigate(getRoleHomePath(session.user.role))}
           className="px-[16px] py-[9px] rounded bg-primary text-on-primary text-[14px] font-medium hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           Go to Overview

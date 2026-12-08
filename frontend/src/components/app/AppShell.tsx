@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { ALL_ROLES, getNavForRole, ROLE_META, type NavGroup } from '../../auth/rbac';
+import { ALL_ROLES, getNavForRole, getRoleHomePath, ROLE_META } from '../../auth/rbac';
 import { appConfig } from '../../config/appConfig';
 import { dataRepository } from '../../services';
 import type { Notification, Role } from '../../types/domain';
@@ -45,8 +45,6 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   roads: RouteIcon,
   settings: Settings,
 };
-
-const GROUPS: NavGroup[] = ['WORKSPACE', 'MAINTENANCE', 'INSIGHTS', 'ADMINISTRATION'];
 
 export const AppShell: React.FC = () => {
   const {
@@ -89,11 +87,11 @@ export const AppShell: React.FC = () => {
   if (!session) return null;
 
   const navItems = getNavForRole(session.user.role);
-  const mobilePrimary = navItems.filter((item) =>
-    item.mobilePrimaryFor?.includes(session.user.role)
-  );
+  const navSections = Array.from(new Set(navItems.map((i) => i.group)));
+  const mobilePrimary = navItems.filter((item) => item.mobilePrimary);
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  const roleMeta = ROLE_META[session.user.role];
   const currentNav = navItems.find((item) => location.pathname.startsWith(item.path));
   const pageTitle = currentNav?.label ?? 'Workspace';
 
@@ -107,7 +105,7 @@ export const AppShell: React.FC = () => {
   const handleSwitchRole = async (role: Role) => {
     await switchRole(role);
     setUserMenuOpen(false);
-    navigate('/app/overview');
+    navigate(getRoleHomePath(role));
   };
 
   const handleMarkAllRead = async () => {
@@ -176,7 +174,7 @@ export const AppShell: React.FC = () => {
 
         {/* Grouped Navigation */}
         <nav className="flex-1 overflow-y-auto py-[12px] space-y-[16px]">
-          {GROUPS.map((group) => {
+          {navSections.map((group) => {
             const items = navItems.filter((i) => i.group === group);
             if (items.length === 0) return null;
             return (
@@ -249,13 +247,11 @@ export const AppShell: React.FC = () => {
               <Logo variant="mark" size={26} href="/app/overview" onClick={(e) => { e.preventDefault(); navigate('/app/overview'); }} />
             </div>
             <div className="min-w-0">
-              <div className="hidden sm:flex items-center gap-[6px] font-mono text-[11px] uppercase tracking-[0.06em] text-on-surface-secondary">
-                <span>{session.organisation.name}</span>
-                <span>/</span>
-                <span>{ROLE_META[session.user.role].label}</span>
-              </div>
-              <div className="text-[15px] font-medium text-on-surface truncate">
+              <div className="text-[15px] font-semibold text-on-surface truncate leading-tight">
                 {pageTitle}
+              </div>
+              <div className="hidden sm:block text-[11px] text-on-surface-secondary truncate">
+                {roleMeta.purpose}
               </div>
             </div>
           </div>
@@ -363,13 +359,15 @@ export const AppShell: React.FC = () => {
                 <span className="w-[26px] h-[26px] rounded-tag bg-primary-tint text-primary font-mono text-[11px] font-medium flex items-center justify-center">
                   {session.user.avatarInitials}
                 </span>
-                <div className="hidden sm:block text-left">
-                  <div className="text-[13px] font-medium text-on-surface leading-tight">
+                <div className="hidden sm:flex items-center gap-[8px] text-left">
+                  <span className="text-[13px] font-medium text-on-surface leading-tight">
                     {session.user.name}
-                  </div>
-                  <div className="font-mono text-[11px] text-primary leading-tight">
-                    {ROLE_META[session.user.role].label}
-                  </div>
+                  </span>
+                  <span
+                    className={`px-[7px] py-[2px] rounded-tag border font-mono text-[10px] uppercase tracking-[0.04em] ${roleMeta.badgeClass}`}
+                  >
+                    {roleMeta.shortLabel}
+                  </span>
                 </div>
                 <ChevronDown className="w-[14px] h-[14px] text-on-surface-secondary" />
               </button>

@@ -16,7 +16,8 @@ export const SettingsPage: React.FC = () => {
   const [region, setRegion] = useState(session?.organisation.region ?? '');
 
   if (!session) return null;
-  const canEditOrg = hasPermission(session.user.role, 'org.edit_profile');
+  const canEditOrg =
+    session.user.role === 'owner' && hasPermission(session.user.role, 'org.edit_profile');
 
   const handleSaveOrg = async (e: React.FormEvent) => {
     e.preventDefault();
