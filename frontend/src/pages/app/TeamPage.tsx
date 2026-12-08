@@ -240,9 +240,20 @@ export const TeamPage: React.FC = () => {
     }
   };
 
+  const getFullInviteUrl = (inv: Invitation) => {
+    const rawUrl = inv.inviteUrl || `/accept-invite?token=${inv.token}`;
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      return rawUrl;
+    }
+    const normalizedPath = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+    return `${window.location.origin}${normalizedPath}`;
+  };
+
   const handleCopyInvite = (inv: Invitation) => {
-    navigator.clipboard?.writeText(inv.inviteUrl);
+    const url = getFullInviteUrl(inv);
+    navigator.clipboard?.writeText(url);
     setCopiedId(inv.id);
+    pushToast('Invite link copied.', 'success');
     window.setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -474,6 +485,9 @@ export const TeamPage: React.FC = () => {
                   <div className="text-[14px] font-medium text-on-surface">{inv.email}</div>
                   <div className="font-mono text-[11px] text-on-surface-secondary">
                     Role: {ROLE_META[inv.role]?.label ?? inv.role}
+                  </div>
+                  <div className="font-mono text-[11px] text-on-surface-secondary truncate max-w-[440px]">
+                    {getFullInviteUrl(inv)}
                   </div>
                 </div>
                 <button

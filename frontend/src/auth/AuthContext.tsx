@@ -35,7 +35,7 @@ interface AuthContextValue {
   orgUsers: User[];
   requestContext: RequestContext | null;
   login: (email: string, password: string) => Promise<void>;
-  acceptInvite: (input: { token: string; name: string; password: string }) => Promise<void>;
+  acceptInvite: (input: { token: string; name: string; password: string }) => Promise<AuthSession>;
   signInAs: (organisationId: string, userId: string) => Promise<void>;
   switchRole: (role: Role) => Promise<void>;
   switchOrganisation: (organisationId: string) => Promise<void>;
@@ -154,9 +154,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const acceptInvite = useCallback(
-    async (input: { token: string; name: string; password: string }) => {
+    async (input: { token: string; name: string; password: string }): Promise<AuthSession> => {
       const next = await dataRepository.acceptInvite(input);
       setSession(next);
+      return next;
     },
     []
   );

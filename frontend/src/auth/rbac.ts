@@ -338,6 +338,10 @@ export function getNavForRole(role: Role): Array<NavItemConfig & { label: string
   }));
 }
 
+export function getRoleHomePath(role: Role): string {
+  return getNavForRole(role)[0]?.path ?? '/app/overview';
+}
+
 export function canAccessRoute(role: Role, pathname: string): boolean {
   if (pathname.startsWith('/app/analytics')) return hasPermission(role, 'analytics.view');
   if (pathname.startsWith('/app/team')) return hasPermission(role, 'team.view');
